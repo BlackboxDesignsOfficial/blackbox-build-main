@@ -39,7 +39,9 @@ use serde::{Deserialize, Serialize};
 use crate::neuro_bm25::{tokenize, Bm25Index};
 use crate::neuro_semantic::{concepts, flat_terms, with_stems, Concept};
 
-pub const TYPES: [&str; 6] = ["pattern", "rule", "solution", "lesson", "failure", "insight"];
+pub const TYPES: [&str; 6] = [
+    "pattern", "rule", "solution", "lesson", "failure", "insight",
+];
 
 /// One entry of a training set, for `replace_pack`.
 pub struct PackItem {
@@ -72,23 +74,171 @@ const FILE_NAME: &str = "neurosymbolic-memory.json";
 /// Chat filler that says nothing about code. Dropped from recall queries only,
 /// so a prompt full of "please fix the file" does not recall every entry.
 const QUERY_FILLER: &[&str] = &[
-    "please", "make", "fix", "add", "use", "can", "could", "would", "should", "need", "want",
-    "just", "like", "also", "into", "when", "what", "how", "why", "where", "which", "there",
-    "here", "some", "any", "all", "get", "set", "new", "file", "files", "code", "line", "lines",
-    "app", "one", "two", "now", "will", "it", "is", "in", "on", "to", "of", "be", "do", "if",
-    "or", "as", "at", "by", "we", "me", "my", "so", "an", "no", "yes", "ok", "okay", "thanks",
-    "thank", "help", "let", "lets", "see", "look", "check", "try", "work", "working", "still",
-    "again", "more", "much", "very", "really", "thing", "things", "stuff", "way", "about",
+    "please",
+    "make",
+    "fix",
+    "add",
+    "use",
+    "can",
+    "could",
+    "would",
+    "should",
+    "need",
+    "want",
+    "just",
+    "like",
+    "also",
+    "into",
+    "when",
+    "what",
+    "how",
+    "why",
+    "where",
+    "which",
+    "there",
+    "here",
+    "some",
+    "any",
+    "all",
+    "get",
+    "set",
+    "new",
+    "file",
+    "files",
+    "code",
+    "line",
+    "lines",
+    "app",
+    "one",
+    "two",
+    "now",
+    "will",
+    "it",
+    "is",
+    "in",
+    "on",
+    "to",
+    "of",
+    "be",
+    "do",
+    "if",
+    "or",
+    "as",
+    "at",
+    "by",
+    "we",
+    "me",
+    "my",
+    "so",
+    "an",
+    "no",
+    "yes",
+    "ok",
+    "okay",
+    "thanks",
+    "thank",
+    "help",
+    "let",
+    "lets",
+    "see",
+    "look",
+    "check",
+    "try",
+    "work",
+    "working",
+    "still",
+    "again",
+    "more",
+    "much",
+    "very",
+    "really",
+    "thing",
+    "things",
+    "stuff",
+    "way",
+    "about",
     // Conversation: never evidence of code.
-    "hello", "hi", "hey", "you", "your", "yours", "are", "was", "were", "doing", "does", "did",
-    "today", "tonight", "tomorrow", "yesterday", "good", "great", "nice", "cool", "awesome",
-    "sure", "maybe", "think", "know", "going", "gonna", "wanna", "feel", "feeling", "fine",
-    "well", "someone", "people", "tell", "said", "say", "talk", "question", "answer", "there",
-    "their", "they", "them", "what's", "whats", "i'm", "im", "lol", "thx", "pls",
+    "hello",
+    "hi",
+    "hey",
+    "you",
+    "your",
+    "yours",
+    "are",
+    "was",
+    "were",
+    "doing",
+    "does",
+    "did",
+    "today",
+    "tonight",
+    "tomorrow",
+    "yesterday",
+    "good",
+    "great",
+    "nice",
+    "cool",
+    "awesome",
+    "sure",
+    "maybe",
+    "think",
+    "know",
+    "going",
+    "gonna",
+    "wanna",
+    "feel",
+    "feeling",
+    "fine",
+    "well",
+    "someone",
+    "people",
+    "tell",
+    "said",
+    "say",
+    "talk",
+    "question",
+    "answer",
+    "there",
+    "their",
+    "they",
+    "them",
+    "what's",
+    "whats",
+    "i'm",
+    "im",
+    "lol",
+    "thx",
+    "pls",
     // Path noise: every attached file under src/ would otherwise share these.
-    "src", "lib", "ts", "tsx", "js", "jsx", "mjs", "rs", "py", "json", "md", "html", "css",
-    "index", "mod", "test", "tests", "spec", "components", "component", "utils", "util",
-    "hooks", "dist", "users", "documents", "onedrive", "desktop", "home",
+    "src",
+    "lib",
+    "ts",
+    "tsx",
+    "js",
+    "jsx",
+    "mjs",
+    "rs",
+    "py",
+    "json",
+    "md",
+    "html",
+    "css",
+    "index",
+    "mod",
+    "test",
+    "tests",
+    "spec",
+    "components",
+    "component",
+    "utils",
+    "util",
+    "hooks",
+    "dist",
+    "users",
+    "documents",
+    "onedrive",
+    "desktop",
+    "home",
 ];
 
 fn type_weight(kind: &str) -> f64 {
@@ -192,8 +342,14 @@ pub struct MeaningHit {
 
 /// This project's lessons count a little more; another project's, or a training
 /// set's, count by how much that project (or the set's examples) resembles this one.
-pub(crate) fn project_weight(entry: &MemoryEntry, project: Option<&str>, similar: &HashMap<String, f32>) -> (f64, Option<String>) {
-    let Some(want) = project else { return (1.0, None) };
+pub(crate) fn project_weight(
+    entry: &MemoryEntry,
+    project: Option<&str>,
+    similar: &HashMap<String, f32>,
+) -> (f64, Option<String>) {
+    let Some(want) = project else {
+        return (1.0, None);
+    };
     if let Some(have) = entry.project.as_deref() {
         if want.eq_ignore_ascii_case(have) {
             return (1.2, Some("this project".into()));
@@ -230,7 +386,9 @@ pub fn rank_meaning(
     let mut embedded = 0usize;
     let mut scored: Vec<(usize, f32, f64, Option<String>)> = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
-        let Some(sim) = similarity_of(&entry.content) else { continue };
+        let Some(sim) = similarity_of(&entry.content) else {
+            continue;
+        };
         embedded += 1;
         if sim < min_similarity {
             continue;
@@ -238,7 +396,10 @@ pub fn rank_meaning(
         let (factor, why) = project_weight(entry, project, similar);
         scored.push((i, sim, f64::from(sim) * factor, why));
     }
-    scored.sort_by(|a, b| b.2.total_cmp(&a.2).then(entries[b.0].created_at.cmp(&entries[a.0].created_at)));
+    scored.sort_by(|a, b| {
+        b.2.total_cmp(&a.2)
+            .then(entries[b.0].created_at.cmp(&entries[a.0].created_at))
+    });
     scored.truncate(limit);
     let round = |x: f64| ((x * 1000.0).round() / 1000.0) as f32;
     let hits = scored
@@ -259,11 +420,7 @@ pub fn project_key(path: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    let name = trimmed
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(trimmed)
-        .trim();
+    let name = trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed).trim();
     if name.is_empty() {
         None
     } else {
@@ -275,7 +432,12 @@ fn clean_tags(tags: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for tag in tags {
         for piece in tag.split([',', ' ', '\t', '\n']) {
-            let clean: String = piece.trim().to_lowercase().chars().take(MAX_TAG_CHARS).collect();
+            let clean: String = piece
+                .trim()
+                .to_lowercase()
+                .chars()
+                .take(MAX_TAG_CHARS)
+                .collect();
             if !clean.is_empty() && !out.contains(&clean) {
                 out.push(clean);
             }
@@ -286,7 +448,10 @@ fn clean_tags(tags: &[String]) -> Vec<String> {
 }
 
 fn normalize_sentence(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// Usefulness, for eviction: confirmed and used beats old and untouched.
@@ -327,7 +492,9 @@ impl SymbolicMemory {
     }
 
     fn file_mtime(&self) -> Option<SystemTime> {
-        std::fs::metadata(&self.file).and_then(|m| m.modified()).ok()
+        std::fs::metadata(&self.file)
+            .and_then(|m| m.modified())
+            .ok()
     }
 
     fn load(&mut self) {
@@ -436,7 +603,11 @@ impl SymbolicMemory {
             return Ok(out);
         }
         let entry = MemoryEntry {
-            id: format!("entry_{:x}_{:06x}", now, rand::random::<u32>() & 0x00ff_ffff),
+            id: format!(
+                "entry_{:x}_{:06x}",
+                now,
+                rand::random::<u32>() & 0x00ff_ffff
+            ),
             kind,
             content: body,
             tags: clean_tags(tags),
@@ -463,10 +634,20 @@ impl SymbolicMemory {
         self.load();
         let mut out = PackTaught::default();
         let owned = |e: &MemoryEntry| e.metadata.get("pack").and_then(|v| v.as_str()) == Some(pack);
-        let id_of = |e: &MemoryEntry| e.metadata.get("knowledgeId").and_then(|v| v.as_str()).map(str::to_string);
-        let wanted: HashSet<&str> = items.iter().map(|i| i.knowledge_id.as_str()).filter(|k| !k.is_empty()).collect();
+        let id_of = |e: &MemoryEntry| {
+            e.metadata
+                .get("knowledgeId")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        };
+        let wanted: HashSet<&str> = items
+            .iter()
+            .map(|i| i.knowledge_id.as_str())
+            .filter(|k| !k.is_empty())
+            .collect();
         let before = self.entries.len();
-        self.entries.retain(|e| !(owned(e) && id_of(e).is_some_and(|k| !wanted.contains(k.as_str()))));
+        self.entries
+            .retain(|e| !(owned(e) && id_of(e).is_some_and(|k| !wanted.contains(k.as_str()))));
         out.removed = before - self.entries.len();
         let mut have: HashMap<String, usize> = HashMap::new();
         let mut by_sentence: HashMap<(String, String), usize> = HashMap::new();
@@ -476,12 +657,19 @@ impl SymbolicMemory {
                     have.insert(k, i);
                 }
             }
-            by_sentence.entry((e.kind.clone(), normalize_sentence(&e.content))).or_insert(i);
+            by_sentence
+                .entry((e.kind.clone(), normalize_sentence(&e.content)))
+                .or_insert(i);
         }
         let now = now_ms();
         for item in items {
             let kind = item.kind.trim().to_lowercase();
-            let body: String = item.content.trim().chars().take(MAX_CONTENT_CHARS).collect();
+            let body: String = item
+                .content
+                .trim()
+                .chars()
+                .take(MAX_CONTENT_CHARS)
+                .collect();
             if !TYPES.contains(&kind.as_str()) || body.is_empty() {
                 out.skipped += 1;
                 continue;
@@ -490,9 +678,15 @@ impl SymbolicMemory {
             let mut metadata = item.metadata;
             metadata.insert("pack".into(), serde_json::Value::String(pack.to_string()));
             if !item.knowledge_id.is_empty() {
-                metadata.insert("knowledgeId".into(), serde_json::Value::String(item.knowledge_id.clone()));
+                metadata.insert(
+                    "knowledgeId".into(),
+                    serde_json::Value::String(item.knowledge_id.clone()),
+                );
             }
-            if let Some(&i) = have.get(&item.knowledge_id).filter(|_| !item.knowledge_id.is_empty()) {
+            if let Some(&i) = have
+                .get(&item.knowledge_id)
+                .filter(|_| !item.knowledge_id.is_empty())
+            {
                 let e = &mut self.entries[i];
                 if e.kind == kind && normalize_sentence(&e.content) == key.1 {
                     out.confirmed += 1;
@@ -516,7 +710,11 @@ impl SymbolicMemory {
                 out.confirmed += 1;
                 continue;
             }
-            let id = format!("entry_{now:x}_{:06x}_{}", rand::random::<u32>() & 0x00ff_ffff, out.added);
+            let id = format!(
+                "entry_{now:x}_{:06x}_{}",
+                rand::random::<u32>() & 0x00ff_ffff,
+                out.added
+            );
             if !item.knowledge_id.is_empty() {
                 have.insert(item.knowledge_id.clone(), self.entries.len());
             }
@@ -542,9 +740,18 @@ impl SymbolicMemory {
     }
 
     /// Edit an entry's sentence and/or tags in place (the workspace's memory editor).
-    pub fn update(&mut self, id: &str, content: Option<&str>, tags: Option<&[String]>) -> Result<MemoryEntry, String> {
+    pub fn update(
+        &mut self,
+        id: &str,
+        content: Option<&str>,
+        tags: Option<&[String]>,
+    ) -> Result<MemoryEntry, String> {
         self.load();
-        let entry = self.entries.iter_mut().find(|e| e.id == id).ok_or_else(|| format!("no memory with id {id}"))?;
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|e| e.id == id)
+            .ok_or_else(|| format!("no memory with id {id}"))?;
         if let Some(c) = content {
             let body: String = c.trim().chars().take(MAX_CONTENT_CHARS).collect();
             if body.is_empty() {
@@ -578,7 +785,8 @@ impl SymbolicMemory {
     pub fn forget_pack(&mut self, pack: &str) -> Result<usize, String> {
         self.load();
         let before = self.entries.len();
-        self.entries.retain(|e| e.metadata.get("pack").and_then(|v| v.as_str()) != Some(pack));
+        self.entries
+            .retain(|e| e.metadata.get("pack").and_then(|v| v.as_str()) != Some(pack));
         let removed = before - self.entries.len();
         if removed > 0 {
             self.index = None;
@@ -641,9 +849,17 @@ impl SymbolicMemory {
         if opts.include_core {
             let (entries, index) = core_index();
             merged.extend(
-                score_entries(entries, index, &concepts, &flat, opts, CORE_SCALE, Some("core pack"))
-                    .into_iter()
-                    .map(|(_, hit)| (None, hit)),
+                score_entries(
+                    entries,
+                    index,
+                    &concepts,
+                    &flat,
+                    opts,
+                    CORE_SCALE,
+                    Some("core pack"),
+                )
+                .into_iter()
+                .map(|(_, hit)| (None, hit)),
             );
         }
         merged.sort_by(|a, b| {
@@ -679,14 +895,27 @@ impl SymbolicMemory {
         limit: usize,
     ) -> (Vec<MeaningHit>, usize, usize) {
         self.load();
-        rank_meaning(&self.entries, similarity_of, project, similar, min_similarity, limit)
+        rank_meaning(
+            &self.entries,
+            similarity_of,
+            project,
+            similar,
+            min_similarity,
+            limit,
+        )
     }
 
     /// Up to `limit` distinct texts that have no vector yet (`has` says), this
     /// project's first, then the most used, then the newest.
-    pub fn missing_for_meaning(&mut self, has: impl Fn(&str) -> bool, project: Option<&str>, limit: usize) -> Vec<String> {
+    pub fn missing_for_meaning(
+        &mut self,
+        has: impl Fn(&str) -> bool,
+        project: Option<&str>,
+        limit: usize,
+    ) -> Vec<String> {
         self.load();
-        let mut missing: Vec<&MemoryEntry> = self.entries.iter().filter(|e| !has(&e.content)).collect();
+        let mut missing: Vec<&MemoryEntry> =
+            self.entries.iter().filter(|e| !has(&e.content)).collect();
         let mine = |e: &MemoryEntry| match (project, e.project.as_deref()) {
             (Some(want), Some(have)) => want.eq_ignore_ascii_case(have),
             _ => false,
@@ -709,12 +938,16 @@ impl SymbolicMemory {
     /// (entries with a vector, all entries).
     pub fn meaning_coverage(&mut self, has: impl Fn(&str) -> bool) -> (usize, usize) {
         self.load();
-        (self.entries.iter().filter(|e| has(&e.content)).count(), self.entries.len())
+        (
+            self.entries.iter().filter(|e| has(&e.content)).count(),
+            self.entries.len(),
+        )
     }
 
     pub fn stats(&mut self) -> MemoryStats {
         self.load();
-        let mut by_type: HashMap<String, usize> = TYPES.iter().map(|t| ((*t).to_string(), 0)).collect();
+        let mut by_type: HashMap<String, usize> =
+            TYPES.iter().map(|t| ((*t).to_string(), 0)).collect();
         let mut projects: Vec<String> = Vec::new();
         for entry in &self.entries {
             *by_type.entry(entry.kind.clone()).or_insert(0) += 1;
@@ -789,7 +1022,9 @@ fn score_entries(
 ) -> Vec<(usize, MemoryHit)> {
     let mut out = Vec::new();
     for (id, bm25) in index.search(flat) {
-        let Some(entry) = entries.get(id) else { continue };
+        let Some(entry) = entries.get(id) else {
+            continue;
+        };
         if !opts.types.is_empty() && !opts.types.contains(&entry.kind) {
             continue;
         }
@@ -798,13 +1033,25 @@ fn score_entries(
             .filter(|c| c.variants.iter().any(|v| index.contains(id, v)))
             .map(|c| c.term.clone())
             .collect();
-        let coverage = if concepts.is_empty() { 0.0 } else { matched.len() as f64 / concepts.len() as f64 };
+        let coverage = if concepts.is_empty() {
+            0.0
+        } else {
+            matched.len() as f64 / concepts.len() as f64
+        };
         let matched_tags: Vec<&String> = entry
             .tags
             .iter()
-            .filter(|tag| concepts.iter().any(|c| c.variants.iter().any(|v| v == *tag)))
+            .filter(|tag| {
+                concepts
+                    .iter()
+                    .any(|c| c.variants.iter().any(|v| v == *tag))
+            })
             .collect();
-        let gate = if label.is_some() { opts.min_matched.max(2) } else { opts.min_matched };
+        let gate = if label.is_some() {
+            opts.min_matched.max(2)
+        } else {
+            opts.min_matched
+        };
         if matched.len() < gate && (label.is_some() || matched_tags.is_empty()) {
             continue;
         }
@@ -824,7 +1071,11 @@ fn score_entries(
             value *= 1.0 + 0.15 * matched_tags.len() as f64;
             why.push(format!(
                 "tagged {}",
-                matched_tags.iter().map(|t| t.as_str()).collect::<Vec<_>>().join(", ")
+                matched_tags
+                    .iter()
+                    .map(|t| t.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         let (factor, note) = project_weight(entry, opts.project.as_deref(), &opts.similar);
@@ -920,9 +1171,11 @@ pub async fn neuro_memory_search(
     mark_used: Option<bool>,
 ) -> Result<Vec<MemoryHit>, String> {
     let similar = match project.clone() {
-        Some(path) => tauri::async_runtime::spawn_blocking(move || crate::neuro_profile::similarities_for_path(&path))
-            .await
-            .unwrap_or_default(),
+        Some(path) => tauri::async_runtime::spawn_blocking(move || {
+            crate::neuro_profile::similarities_for_path(&path)
+        })
+        .await
+        .unwrap_or_default(),
         None => HashMap::new(),
     };
     let opts = SearchOptions {
@@ -947,7 +1200,11 @@ pub async fn neuro_memory_list(
 }
 
 #[tauri::command]
-pub async fn neuro_memory_update(id: String, content: Option<String>, tags: Option<Vec<String>>) -> Result<MemoryEntry, String> {
+pub async fn neuro_memory_update(
+    id: String,
+    content: Option<String>,
+    tags: Option<Vec<String>>,
+) -> Result<MemoryEntry, String> {
     blocking(move |m| m.update(id.trim(), content.as_deref(), tags.as_deref())).await?
 }
 
@@ -989,9 +1246,16 @@ mod tests {
     #[test]
     fn same_sentence_twice_is_one_confirmed_entry() {
         let mut m = temp_store("dedupe");
-        m.add("rule", "Never call fetch_update in ws.rs", &[], None, None).unwrap();
+        m.add("rule", "Never call fetch_update in ws.rs", &[], None, None)
+            .unwrap();
         let again = m
-            .add("rule", "  never call   fetch_update in ws.rs ", &["mirror".into()], None, None)
+            .add(
+                "rule",
+                "  never call   fetch_update in ws.rs ",
+                &["mirror".into()],
+                None,
+                None,
+            )
             .unwrap();
         assert_eq!(again.confirmations, 2);
         assert_eq!(again.tags, vec!["mirror".to_string()]);
@@ -1008,10 +1272,22 @@ mod tests {
     #[test]
     fn rule_outranks_insight_on_the_same_words() {
         let mut m = temp_store("weights");
-        m.add("insight", "renderTeamShop double counts the strength bonus", &[], None, None)
-            .unwrap();
-        m.add("rule", "renderTeamShop double counts the strength bonus", &[], None, None)
-            .unwrap();
+        m.add(
+            "insight",
+            "renderTeamShop double counts the strength bonus",
+            &[],
+            None,
+            None,
+        )
+        .unwrap();
+        m.add(
+            "rule",
+            "renderTeamShop double counts the strength bonus",
+            &[],
+            None,
+            None,
+        )
+        .unwrap();
         let hits = m.search("team shop strength", 5, &opts());
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].entry.kind, "rule");
@@ -1021,8 +1297,14 @@ mod tests {
     #[test]
     fn identifier_split_reaches_camel_case_memory() {
         let mut m = temp_store("split");
-        m.add("failure", "getScreenLineCount returned stale rows after resize", &[], None, None)
-            .unwrap();
+        m.add(
+            "failure",
+            "getScreenLineCount returned stale rows after resize",
+            &[],
+            None,
+            None,
+        )
+        .unwrap();
         let hits = m.search("screen line count", 5, &opts());
         assert_eq!(hits.len(), 1);
         assert!(hits[0].matched.contains(&"screen".to_string()));
@@ -1031,33 +1313,64 @@ mod tests {
     #[test]
     fn min_matched_gates_single_word_noise_but_tags_pass() {
         let mut m = temp_store("gate");
-        m.add("rule", "Mirror client counter uses try_update", &[], None, None).unwrap();
-        m.add("rule", "Keep wallpaper fetches cached", &["mirror".into()], None, None)
-            .unwrap();
+        m.add(
+            "rule",
+            "Mirror client counter uses try_update",
+            &[],
+            None,
+            None,
+        )
+        .unwrap();
+        m.add(
+            "rule",
+            "Keep wallpaper fetches cached",
+            &["mirror".into()],
+            None,
+            None,
+        )
+        .unwrap();
         let gated = SearchOptions {
             min_matched: 2,
             ..opts()
         };
         let hits = m.search("mirror", 5, &gated);
-        assert_eq!(hits.len(), 1, "only the tagged entry passes a one-word query");
+        assert_eq!(
+            hits.len(),
+            1,
+            "only the tagged entry passes a one-word query"
+        );
         assert!(hits[0].entry.content.contains("wallpaper"));
     }
 
     #[test]
     fn filler_words_do_not_recall() {
         let mut m = temp_store("filler");
-        m.add("insight", "please make the code work", &[], None, None).unwrap();
+        m.add("insight", "please make the code work", &[], None, None)
+            .unwrap();
         assert!(m.search("please fix the code", 5, &opts()).is_empty());
     }
 
     #[test]
     fn project_and_type_filters() {
         let mut m = temp_store("project");
-        m.add("rule", "Bridge polls every 500ms", &[], None, Some("blackbox-build-main".into()))
+        m.add(
+            "rule",
+            "Bridge polls every 500ms",
+            &[],
+            None,
+            Some("blackbox-build-main".into()),
+        )
+        .unwrap();
+        m.add(
+            "rule",
+            "Bridge polls every 500ms in the other tool",
+            &[],
+            None,
+            Some("other".into()),
+        )
+        .unwrap();
+        m.add("insight", "Bridge polls slowly", &[], None, None)
             .unwrap();
-        m.add("rule", "Bridge polls every 500ms in the other tool", &[], None, Some("other".into()))
-            .unwrap();
-        m.add("insight", "Bridge polls slowly", &[], None, None).unwrap();
         let o = SearchOptions {
             types: vec!["rule".into()],
             project: Some("blackbox-build-main".into()),
@@ -1065,18 +1378,38 @@ mod tests {
         };
         let hits = m.search("bridge polls", 5, &o);
         assert_eq!(hits.len(), 2);
-        assert_eq!(hits[0].entry.project.as_deref(), Some("blackbox-build-main"));
+        assert_eq!(
+            hits[0].entry.project.as_deref(),
+            Some("blackbox-build-main")
+        );
         assert!(hits[0].why.iter().any(|w| w == "this project"));
     }
 
     #[test]
     fn a_similar_project_outranks_an_unrelated_one() {
         let mut m = temp_store("similar");
-        m.add("solution", "Cart totals round with Math.round after the discount", &[], None, Some("gta-mod".into()))
-            .unwrap();
-        m.add("solution", "Cart totals round with Math.round once the discount applies", &[], None, Some("shop-admin".into()))
-            .unwrap();
-        let similar: HashMap<String, f32> = [("shop-admin".to_string(), 0.9), ("gta-mod".to_string(), 0.05)].into_iter().collect();
+        m.add(
+            "solution",
+            "Cart totals round with Math.round after the discount",
+            &[],
+            None,
+            Some("gta-mod".into()),
+        )
+        .unwrap();
+        m.add(
+            "solution",
+            "Cart totals round with Math.round once the discount applies",
+            &[],
+            None,
+            Some("shop-admin".into()),
+        )
+        .unwrap();
+        let similar: HashMap<String, f32> = [
+            ("shop-admin".to_string(), 0.9),
+            ("gta-mod".to_string(), 0.05),
+        ]
+        .into_iter()
+        .collect();
         let o = SearchOptions {
             project: Some("shop".into()),
             similar,
@@ -1085,7 +1418,14 @@ mod tests {
         let hits = m.search("cart totals round discount", 5, &o);
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[0].entry.project.as_deref(), Some("shop-admin"));
-        assert!(hits[0].why.iter().any(|w| w == "similar project shop-admin (90%)"), "{:?}", hits[0].why);
+        assert!(
+            hits[0]
+                .why
+                .iter()
+                .any(|w| w == "similar project shop-admin (90%)"),
+            "{:?}",
+            hits[0].why
+        );
         assert!(hits[0].score > hits[1].score * 1.4);
     }
 
@@ -1115,11 +1455,28 @@ mod tests {
             entry("c", "no vector yet", None, None),
             entry("d", "unrelated", Some("other"), None),
         ];
-        let sims: HashMap<&str, f32> = [("tween the camera", 0.6), ("luau task.wait", 0.62), ("unrelated", 0.1)].into_iter().collect();
-        let similar: HashMap<String, f32> = [("pack:train-luau".to_string(), 0.0)].into_iter().collect();
-        let (hits, embedded, total) = rank_meaning(&entries, |c| sims.get(c).copied(), Some("shop"), &similar, 0.2, 10);
+        let sims: HashMap<&str, f32> = [
+            ("tween the camera", 0.6),
+            ("luau task.wait", 0.62),
+            ("unrelated", 0.1),
+        ]
+        .into_iter()
+        .collect();
+        let similar: HashMap<String, f32> =
+            [("pack:train-luau".to_string(), 0.0)].into_iter().collect();
+        let (hits, embedded, total) = rank_meaning(
+            &entries,
+            |c| sims.get(c).copied(),
+            Some("shop"),
+            &similar,
+            0.2,
+            10,
+        );
         assert_eq!((embedded, total), (3, 4));
-        assert_eq!(hits.iter().map(|h| h.entry.id.as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
+        assert_eq!(
+            hits.iter().map(|h| h.entry.id.as_str()).collect::<Vec<_>>(),
+            vec!["a", "b"]
+        );
         assert_eq!(hits[0].why, vec!["this project".to_string()]);
         assert!((hits[1].score - 0.527).abs() < 0.002, "{}", hits[1].score);
     }
@@ -1127,11 +1484,32 @@ mod tests {
     #[test]
     fn missing_vectors_come_this_project_first_then_most_used() {
         let mut m = temp_store("missing");
-        m.add("insight", "global lesson about tweens", &[], None, None).unwrap();
-        m.add("insight", "shop lesson about carts", &[], None, Some("shop".into())).unwrap();
-        m.add("insight", "already embedded lesson", &[], None, Some("shop".into())).unwrap();
+        m.add("insight", "global lesson about tweens", &[], None, None)
+            .unwrap();
+        m.add(
+            "insight",
+            "shop lesson about carts",
+            &[],
+            None,
+            Some("shop".into()),
+        )
+        .unwrap();
+        m.add(
+            "insight",
+            "already embedded lesson",
+            &[],
+            None,
+            Some("shop".into()),
+        )
+        .unwrap();
         let todo = m.missing_for_meaning(|c| c.starts_with("already"), Some("shop"), 10);
-        assert_eq!(todo, vec!["shop lesson about carts".to_string(), "global lesson about tweens".to_string()]);
+        assert_eq!(
+            todo,
+            vec![
+                "shop lesson about carts".to_string(),
+                "global lesson about tweens".to_string()
+            ]
+        );
         assert_eq!(m.meaning_coverage(|c| c.starts_with("already")), (1, 3));
     }
 
@@ -1140,9 +1518,18 @@ mod tests {
         let mut m = temp_store("persist");
         let file = m.file().to_path_buf();
         let mut meta = serde_json::Map::new();
-        meta.insert("pattern".into(), serde_json::Value::String("fetch_update".into()));
-        m.add("rule", "Do not use fetch_update", &["atomic".into()], Some(meta), None)
-            .unwrap();
+        meta.insert(
+            "pattern".into(),
+            serde_json::Value::String("fetch_update".into()),
+        );
+        m.add(
+            "rule",
+            "Do not use fetch_update",
+            &["atomic".into()],
+            Some(meta),
+            None,
+        )
+        .unwrap();
         let mut again = SymbolicMemory::new(file);
         let all = again.all(&[], None);
         assert_eq!(all.len(), 1);
@@ -1156,7 +1543,14 @@ mod tests {
     fn a_training_set_is_taught_in_one_pass_and_replaced_cleanly() {
         let mut m = temp_store("replace-pack");
         m.load();
-        m.add("insight", "Opcode 0AB1 calls a SCM function with its parameters in order.", &[], None, None).unwrap();
+        m.add(
+            "insight",
+            "Opcode 0AB1 calls a SCM function with its parameters in order.",
+            &[],
+            None,
+            None,
+        )
+        .unwrap();
         let item = |id: &str, kind: &str, content: &str| PackItem {
             kind: kind.into(),
             content: content.into(),
@@ -1165,32 +1559,103 @@ mod tests {
             knowledge_id: id.into(),
         };
         let first = m
-            .replace_pack("cleo", vec![
-                item("a", "insight", "Models must be loaded before a car is created."),
-                item("b", "pattern", "Spawn a car: request the model, load it, then create the car."),
-                item("c", "insight", "Opcode 0AB1 calls a SCM function with its parameters in order."),
-                item("d", "nonsense", "Not a memory kind."),
-            ])
+            .replace_pack(
+                "cleo",
+                vec![
+                    item(
+                        "a",
+                        "insight",
+                        "Models must be loaded before a car is created.",
+                    ),
+                    item(
+                        "b",
+                        "pattern",
+                        "Spawn a car: request the model, load it, then create the car.",
+                    ),
+                    item(
+                        "c",
+                        "insight",
+                        "Opcode 0AB1 calls a SCM function with its parameters in order.",
+                    ),
+                    item("d", "nonsense", "Not a memory kind."),
+                ],
+            )
             .unwrap();
-        assert_eq!(first, PackTaught { added: 2, confirmed: 1, removed: 0, skipped: 1 });
+        assert_eq!(
+            first,
+            PackTaught {
+                added: 2,
+                confirmed: 1,
+                removed: 0,
+                skipped: 1
+            }
+        );
         // Again, with b reworded and a gone: a is removed, b replaced in place, nothing duplicated.
         let second = m
-            .replace_pack("cleo", vec![item("b", "pattern", "Spawn a car: request and load its model, then create it."), item("e", "rule", "Never create a car before its model is loaded.")])
+            .replace_pack(
+                "cleo",
+                vec![
+                    item(
+                        "b",
+                        "pattern",
+                        "Spawn a car: request and load its model, then create it.",
+                    ),
+                    item(
+                        "e",
+                        "rule",
+                        "Never create a car before its model is loaded.",
+                    ),
+                ],
+            )
             .unwrap();
-        assert_eq!(second, PackTaught { added: 2, confirmed: 0, removed: 1, skipped: 0 });
+        assert_eq!(
+            second,
+            PackTaught {
+                added: 2,
+                confirmed: 0,
+                removed: 1,
+                skipped: 0
+            }
+        );
         let owned: Vec<String> = m
             .all(&[], None)
             .into_iter()
             .filter(|e| e.metadata.get("pack").and_then(|v| v.as_str()) == Some("cleo"))
             .map(|e| e.content)
             .collect();
-        assert_eq!(owned, ["Spawn a car: request and load its model, then create it.", "Never create a car before its model is loaded."]);
+        assert_eq!(
+            owned,
+            [
+                "Spawn a car: request and load its model, then create it.",
+                "Never create a car before its model is loaded."
+            ]
+        );
         assert_eq!(m.all(&[], None).len(), 3);
-        let third = m.replace_pack("cleo", vec![item("b", "pattern", "Spawn a car: request and load its model, then create it.")]).unwrap();
-        assert_eq!(third, PackTaught { added: 0, confirmed: 1, removed: 1, skipped: 0 });
+        let third = m
+            .replace_pack(
+                "cleo",
+                vec![item(
+                    "b",
+                    "pattern",
+                    "Spawn a car: request and load its model, then create it.",
+                )],
+            )
+            .unwrap();
+        assert_eq!(
+            third,
+            PackTaught {
+                added: 0,
+                confirmed: 1,
+                removed: 1,
+                skipped: 0
+            }
+        );
         // Removing the set drops only what it wrote. The sentence it confirmed stays.
         assert_eq!(m.forget_pack("cleo").unwrap(), 1);
-        assert!(m.all(&[], None).iter().all(|e| e.metadata.get("pack").and_then(|v| v.as_str()) != Some("cleo")));
+        assert!(m
+            .all(&[], None)
+            .iter()
+            .all(|e| e.metadata.get("pack").and_then(|v| v.as_str()) != Some("cleo")));
         assert_eq!(m.all(&[], None).len(), 1);
         assert_eq!(m.forget_pack("cleo").unwrap(), 0);
     }
@@ -1202,7 +1667,11 @@ mod tests {
         for i in 0..MAX_ENTRIES {
             m.entries.push(MemoryEntry {
                 id: format!("i{i}"),
-                kind: if i == 0 { "rule".into() } else { "insight".into() },
+                kind: if i == 0 {
+                    "rule".into()
+                } else {
+                    "insight".into()
+                },
                 content: format!("entry {i}"),
                 tags: vec![],
                 metadata: serde_json::Map::new(),

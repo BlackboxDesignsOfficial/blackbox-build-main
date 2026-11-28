@@ -78,14 +78,23 @@ pub struct VectorStatus {
 /// Vectors for request texts (the task, its parts): cached ones from the store,
 /// the rest in one call. Shared by recall by meaning and code grounding, so a
 /// request is embedded once however many stages use it.
-pub(crate) fn query_vectors(cfg: &CodingEmbedConfig, mk: &str, texts: &[String]) -> Result<Vec<QVec>, String> {
+pub(crate) fn query_vectors(
+    cfg: &CodingEmbedConfig,
+    mk: &str,
+    texts: &[String],
+) -> Result<Vec<QVec>, String> {
     let texts: Vec<String> = texts.iter().map(|t| clip(t.as_str())).collect();
     let keys: Vec<u64> = texts.iter().map(|t| query_key(t.as_str())).collect();
-    let mut out: Vec<Option<QVec>> = with_store(mk, |s| keys.iter().map(|k| s.get(*k).cloned()).collect());
+    let mut out: Vec<Option<QVec>> =
+        with_store(mk, |s| keys.iter().map(|k| s.get(*k).cloned()).collect());
     let missing: Vec<usize> = (0..texts.len()).filter(|i| out[*i].is_none()).collect();
     if !missing.is_empty() {
         crate::neuro_embed::ensure_server(cfg);
-        let vecs = embed_within(cfg, missing.iter().map(|i| texts[*i].clone()).collect(), QUERY_TIMEOUT)?;
+        let vecs = embed_within(
+            cfg,
+            missing.iter().map(|i| texts[*i].clone()).collect(),
+            QUERY_TIMEOUT,
+        )?;
         if vecs.len() != missing.len() {
             return Err("the embedding model returned nothing for the request".into());
         }
@@ -110,16 +119,28 @@ fn query_vector(cfg: &CodingEmbedConfig, mk: &str, text: &str) -> Result<QVec, S
 
 /// Memory ranked by meaning for `query`, weighted for the project at `project_path`
 /// (this project, similar projects and fitting training sets count more). Blocking.
-pub fn search(query: &str, project_path: Option<&str>, limit: usize, min_similarity: f32) -> Result<MeaningResult, String> {
-    let Some(cfg) = active_config() else { return Ok(MeaningResult::default()) };
+pub fn search(
+    query: &str,
+    project_path: Option<&str>,
+    limit: usize,
+    min_similarity: f32,
+) -> Result<MeaningResult, String> {
+    let Some(cfg) = active_config() else {
+        return Ok(MeaningResult::default());
+    };
     let text = clip(query);
     if text.is_empty() {
-        return Ok(MeaningResult { on: true, ..MeaningResult::default() });
+        return Ok(MeaningResult {
+            on: true,
+            ..MeaningResult::default()
+        });
     }
     let mk = model_key(&cfg);
     let qv = query_vector(&cfg, &mk, &text)?;
     let project = project_path.and_then(project_key);
-    let similar = project_path.map(crate::neuro_profile::similarities_for_path).unwrap_or_default();
+    let similar = project_path
+        .map(crate::neuro_profile::similarities_for_path)
+        .unwrap_or_default();
     let (hits, embedded, total) = with_memory(|m| {
         with_store(&mk, |s| {
             m.rank_by_meaning(
@@ -134,7 +155,12 @@ pub fn search(query: &str, project_path: Option<&str>, limit: usize, min_similar
     if embedded < total {
         prime(project_path.map(str::to_string));
     }
-    Ok(MeaningResult { hits, embedded, total, on: true })
+    Ok(MeaningResult {
+        hits,
+        embedded,
+        total,
+        on: true,
+    })
 }
 
 /// Fill in missing vectors in the background (one run at a time). True when a run started.
@@ -165,7 +191,9 @@ fn fill(project_path: Option<&str>) -> Result<(), String> {
         // Re-read each batch: switching the model (or turning embeddings off) ends this run.
         // A send being packed goes first.
         crate::neuro_embed::yield_to_sends();
-        let Some(cfg) = active_config() else { return Ok(()) };
+        let Some(cfg) = active_config() else {
+            return Ok(());
+        };
         let mk = model_key(&cfg);
         crate::neuro_embed::ensure_server(&cfg);
         let batch = with_memory(|m| {
@@ -187,9 +215,23 @@ fn fill(project_path: Option<&str>) -> Result<(), String> {
         let texts: Vec<String> = batch.iter().map(|c| clip(c.as_str())).collect();
         match embed_within(&cfg, texts.clone(), BATCH_TIMEOUT) {
             Ok(vecs) if vecs.len() == batch.len() => {
-                with_store(&mk, |s| s.put_many(batch.iter().map(|c| entry_key(c.as_str())).zip(vecs).collect()));
+                with_store(&mk, |s| {
+                    s.put_many(
+                        batch
+                            .iter()
+                            .map(|c| entry_key(c.as_str()))
+                            .zip(vecs)
+                            .collect(),
+                    )
+                });
             }
-            Ok(vecs) => return Err(format!("expected {} vectors, got {}", batch.len(), vecs.len())),
+            Ok(vecs) => {
+                return Err(format!(
+                    "expected {} vectors, got {}",
+                    batch.len(),
+                    vecs.len()
+                ))
+            }
             Err(batch_error) => {
                 // One text the model rejects (too long for it, say) must not stop the rest: one by one.
                 let mut made = 0usize;
@@ -217,9 +259,15 @@ fn fill(project_path: Option<&str>) -> Result<(), String> {
 }
 
 pub fn status() -> VectorStatus {
-    let Some(cfg) = active_config() else { return VectorStatus::default() };
+    let Some(cfg) = active_config() else {
+        return VectorStatus::default();
+    };
     let mk = model_key(&cfg);
-    let (embedded, total) = with_memory(|m| with_store(&mk, |s| m.meaning_coverage(|c| s.get(entry_key(c)).is_some())));
+    let (embedded, total) = with_memory(|m| {
+        with_store(&mk, |s| {
+            m.meaning_coverage(|c| s.get(entry_key(c)).is_some())
+        })
+    });
     VectorStatus {
         on: true,
         model: cfg.model,
@@ -231,15 +279,26 @@ pub fn status() -> VectorStatus {
 }
 
 /// Run `f` on a plain thread (the embedding client starts its own runtime there).
-async fn off_runtime<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(move || std::thread::spawn(f).join().map_err(|_| "memory vectors: worker failed".to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+async fn off_runtime<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::spawn(f)
+            .join()
+            .map_err(|_| "memory vectors: worker failed".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Memory recalled by meaning (the app's fused recall adds it to the word-matched list).
 #[tauri::command]
-pub async fn neuro_memory_meaning(query: String, project: Option<String>, limit: Option<usize>, min_similarity: Option<f32>) -> Result<MeaningResult, String> {
+pub async fn neuro_memory_meaning(
+    query: String,
+    project: Option<String>,
+    limit: Option<usize>,
+    min_similarity: Option<f32>,
+) -> Result<MeaningResult, String> {
     off_runtime(move || {
         search(
             &query,

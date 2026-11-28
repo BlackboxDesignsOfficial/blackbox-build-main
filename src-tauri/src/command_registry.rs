@@ -4,11 +4,10 @@
 //! new `// ── Domain ──` section rather than appending at a random spot.
 
 use crate::{
-    cli_worktrees, commands, desktop_notify, git_pr_hub, leader, mirror, neuro_agents, neuro_fs, neuro_memory, neuro_workspace,
-    os_theme,
-    pet_window, system_sound,
-    remote_im, serve, session_api, ssh_remote, system_fonts, theme_editor_window, tray,
-    voice_host, wallpaper_grok_album, wallpaper_remote_commands,
+    cli_worktrees, commands, desktop_notify, git_pr_hub, leader, mirror, neuro_agents, neuro_fs,
+    neuro_memory, neuro_workspace, os_theme, pet_window, remote_im, serve, session_api, ssh_remote,
+    system_fonts, system_sound, theme_editor_window, tray, voice_host, wallpaper_grok_album,
+    wallpaper_remote_commands,
 };
 
 /// Single invoke handler consumed by `Builder::invoke_handler` in `run()`.

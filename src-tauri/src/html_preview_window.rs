@@ -101,7 +101,10 @@ pub fn html_preview_register(root: String) -> Result<String, String> {
     }
     let token = token_for(&root);
     let mut s = server().lock().unwrap_or_else(|e| e.into_inner());
-    s.roots.entry(token.clone()).or_insert(ServedRoot { root, served: HashSet::new() });
+    s.roots.entry(token.clone()).or_insert(ServedRoot {
+        root,
+        served: HashSet::new(),
+    });
     Ok(token)
 }
 
@@ -123,7 +126,9 @@ pub fn html_preview_override(path: String, text: Option<String>) {
 #[tauri::command]
 pub fn html_preview_poll(token: String) -> String {
     let s = server().lock().unwrap_or_else(|e| e.into_inner());
-    let Some(r) = s.roots.get(&token) else { return String::new() };
+    let Some(r) = s.roots.get(&token) else {
+        return String::new();
+    };
     let mut newest = 0u128;
     for p in &r.served {
         if let Ok(m) = std::fs::metadata(p).and_then(|m| m.modified()) {
@@ -167,7 +172,13 @@ fn respond(status: u16, mime: &str, body: Vec<u8>) -> tauri::http::Response<Vec<
 fn resolve(uri_path: &str) -> Option<(String, PathBuf)> {
     let mut parts = uri_path.trim_start_matches('/').split('/');
     let token = parts.next()?.to_string();
-    let root = server().lock().unwrap_or_else(|e| e.into_inner()).roots.get(&token)?.root.clone();
+    let root = server()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .roots
+        .get(&token)?
+        .root
+        .clone();
     let mut p = root.clone();
     let mut depth = 0usize;
     for seg in parts {
@@ -196,7 +207,11 @@ fn resolve(uri_path: &str) -> Option<(String, PathBuf)> {
 
 fn serve(request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     let Some((token, path)) = resolve(request.uri().path()) else {
-        return respond(404, "text/plain; charset=utf-8", b"Not in a previewed folder".to_vec());
+        return respond(
+            404,
+            "text/plain; charset=utf-8",
+            b"Not in a previewed folder".to_vec(),
+        );
     };
     let key = key_of(&path);
     let body = {
@@ -207,14 +222,29 @@ fn serve(request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u
         Some(b) => b,
         None => match std::fs::read(&path) {
             Ok(b) => b,
-            Err(_) => return respond(404, "text/plain; charset=utf-8", format!("Not found: {}", path.display()).into_bytes()),
+            Err(_) => {
+                return respond(
+                    404,
+                    "text/plain; charset=utf-8",
+                    format!("Not found: {}", path.display()).into_bytes(),
+                )
+            }
         },
     };
-    if let Some(r) = server().lock().unwrap_or_else(|e| e.into_inner()).roots.get_mut(&token) {
+    if let Some(r) = server()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .roots
+        .get_mut(&token)
+    {
         r.served.insert(path.clone());
     }
     let mime = crate::neuro_fs::mime_for(&path);
-    let mime = if mime.starts_with("text/") || mime.ends_with("json") || mime.ends_with("xml") || mime.ends_with("javascript") {
+    let mime = if mime.starts_with("text/")
+        || mime.ends_with("json")
+        || mime.ends_with("xml")
+        || mime.ends_with("javascript")
+    {
         format!("{mime}; charset=utf-8")
     } else {
         mime.to_string()

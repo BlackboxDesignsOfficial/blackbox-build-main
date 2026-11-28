@@ -81,17 +81,39 @@ fn parse_edits(args: &Value) -> Result<Vec<Edit>, String> {
     }
     let mut out = Vec::new();
     for (index, v) in list.iter().enumerate() {
-        let path = v.get("path").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+        let path = v
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
             .ok_or_else(|| format!("edits[{index}]: path is required"))?
             .replace('\\', "/");
-        let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-        let op = if let Some(find) = v.get("find").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-            Op::Find { find: find.to_string() }
-        } else if let (Some(s), Some(e)) = (v.get("start_line").and_then(Value::as_u64), v.get("end_line").and_then(Value::as_u64)) {
-            if s == 0 || e < s {
-                return Err(format!("edits[{index}]: start_line/end_line must be 1-based with end >= start"));
+        let text = v
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let op = if let Some(find) = v
+            .get("find")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            Op::Find {
+                find: find.to_string(),
             }
-            Op::Range { start: s as usize, end: e as usize }
+        } else if let (Some(s), Some(e)) = (
+            v.get("start_line").and_then(Value::as_u64),
+            v.get("end_line").and_then(Value::as_u64),
+        ) {
+            if s == 0 || e < s {
+                return Err(format!(
+                    "edits[{index}]: start_line/end_line must be 1-based with end >= start"
+                ));
+            }
+            Op::Range {
+                start: s as usize,
+                end: e as usize,
+            }
         } else if v.get("create").and_then(Value::as_bool).unwrap_or(false) {
             Op::Create
         } else if v.get("append").and_then(Value::as_bool).unwrap_or(false) {
@@ -99,7 +121,12 @@ fn parse_edits(args: &Value) -> Result<Vec<Edit>, String> {
         } else {
             return Err(format!("edits[{index}] ({path}): give find, start_line+end_line, create:true or append:true"));
         };
-        out.push(Edit { index, path, op, text });
+        out.push(Edit {
+            index,
+            path,
+            op,
+            text,
+        });
     }
     Ok(out)
 }
@@ -107,7 +134,11 @@ fn parse_edits(args: &Value) -> Result<Vec<Edit>, String> {
 /// Absolute path inside `root`, or an error for anything that escapes it.
 pub(crate) fn confine(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(rel);
-    let abs = if p.is_absolute() { p } else { root.join(rel.trim_start_matches("./")) };
+    let abs = if p.is_absolute() {
+        p
+    } else {
+        root.join(rel.trim_start_matches("./"))
+    };
     let mut parts: Vec<std::ffi::OsString> = Vec::new();
     for c in abs.components() {
         match c {
@@ -119,7 +150,11 @@ pub(crate) fn confine(root: &Path, rel: &str) -> Result<PathBuf, String> {
         }
     }
     let normal: PathBuf = parts.iter().collect();
-    let root_s = root.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase();
+    let root_s = root
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase();
     let norm_s = normal.to_string_lossy().replace('\\', "/").to_lowercase();
     if norm_s != root_s && !norm_s.starts_with(&format!("{root_s}/")) {
         return Err(format!("{rel} is outside the workspace folder"));
@@ -150,16 +185,27 @@ fn plan_file(root: &Path, rel: &str, edits: &[&Edit]) -> Result<FilePlan, String
     let existed = abs.is_file();
     let creating = edits.iter().any(|e| matches!(e.op, Op::Create));
     if creating && existed {
-        let first = edits.iter().find(|e| matches!(e.op, Op::Create)).map(|e| e.index).unwrap_or(0);
+        let first = edits
+            .iter()
+            .find(|e| matches!(e.op, Op::Create))
+            .map(|e| e.index)
+            .unwrap_or(0);
         return Err(format!("edits[{first}]: {rel} already exists; edit it with find or a line range instead of create"));
     }
     if !existed && !creating {
         return Err(format!("{rel} does not exist; use create:true to make it"));
     }
-    let before = if existed { std::fs::read_to_string(&abs).map_err(|e| format!("{rel}: {e}"))? } else { String::new() };
+    let before = if existed {
+        std::fs::read_to_string(&abs).map_err(|e| format!("{rel}: {e}"))?
+    } else {
+        String::new()
+    };
 
     // Line ranges refer to the file as it was before this call: apply bottom-up.
-    let mut ranges: Vec<&&Edit> = edits.iter().filter(|e| matches!(e.op, Op::Range { .. })).collect();
+    let mut ranges: Vec<&&Edit> = edits
+        .iter()
+        .filter(|e| matches!(e.op, Op::Range { .. }))
+        .collect();
     ranges.sort_by_key(|e| match e.op {
         Op::Range { start, .. } => std::cmp::Reverse(start),
         _ => std::cmp::Reverse(0),
@@ -167,7 +213,10 @@ fn plan_file(root: &Path, rel: &str, edits: &[&Edit]) -> Result<FilePlan, String
     for w in ranges.windows(2) {
         if let (Op::Range { start: s1, .. }, Op::Range { end: e2, .. }) = (&w[0].op, &w[1].op) {
             if e2 >= s1 {
-                return Err(format!("edits[{}] and edits[{}] overlap in {rel}", w[1].index, w[0].index));
+                return Err(format!(
+                    "edits[{}] and edits[{}] overlap in {rel}",
+                    w[1].index, w[0].index
+                ));
             }
         }
     }
@@ -177,7 +226,10 @@ fn plan_file(root: &Path, rel: &str, edits: &[&Edit]) -> Result<FilePlan, String
     for e in &ranges {
         if let Op::Range { start, end } = e.op {
             if start > total + 1 {
-                return Err(format!("edits[{}]: {rel} has {total} lines; line {start} does not exist", e.index));
+                return Err(format!(
+                    "edits[{}]: {rel} has {total} lines; line {start} does not exist",
+                    e.index
+                ));
             }
             text = apply_change(&text, &e.text, Some((start, end.min(total.max(start)))));
             writes.push((e.index, Some((start, end)), e.text.clone()));
@@ -197,7 +249,10 @@ fn plan_file(root: &Path, rel: &str, edits: &[&Edit]) -> Result<FilePlan, String
                     return Err(format!("edits[{}]: the find text occurs {n} times in {rel}; include more surrounding lines so it is unique", e.index));
                 }
                 let at = text.find(find.as_str()).unwrap_or(0);
-                let lines = (line_of(&text, at), line_of(&text, at + find.len().saturating_sub(1)));
+                let lines = (
+                    line_of(&text, at),
+                    line_of(&text, at + find.len().saturating_sub(1)),
+                );
                 text = format!("{}{}{}", &text[..at], e.text, &text[at + find.len()..]);
                 writes.push((e.index, Some(lines), e.text.clone()));
             }
@@ -206,7 +261,11 @@ fn plan_file(root: &Path, rel: &str, edits: &[&Edit]) -> Result<FilePlan, String
                 writes.push((e.index, None, e.text.clone()));
             }
             Op::Append => {
-                let sep = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
+                let sep = if text.is_empty() || text.ends_with('\n') {
+                    ""
+                } else {
+                    "\n"
+                };
                 text = format!("{text}{sep}{}", e.text);
                 writes.push((e.index, None, e.text.clone()));
             }
@@ -214,7 +273,15 @@ fn plan_file(root: &Path, rel: &str, edits: &[&Edit]) -> Result<FilePlan, String
         }
     }
     let fingerprints = edits.iter().map(|e| fingerprint(rel, e)).collect();
-    Ok(FilePlan { rel: rel.to_string(), abs, existed, before, after: text, writes, fingerprints })
+    Ok(FilePlan {
+        rel: rel.to_string(),
+        abs,
+        existed,
+        before,
+        after: text,
+        writes,
+        fingerprints,
+    })
 }
 
 fn guard(plan: &FilePlan) -> Vec<String> {
@@ -256,10 +323,27 @@ fn guard(plan: &FilePlan) -> Vec<String> {
     let after = check_syntax(rel, &plan.after);
     if !after.ok {
         let before_ok = !plan.existed || check_syntax(rel, &plan.before).ok;
-        let streak = broken_streaks().lock().unwrap_or_else(|e| e.into_inner()).get(&rel.to_lowercase()).copied().unwrap_or(0);
-        let issue = after.issue.as_ref().map(|i| format!("{}{}", i.message, i.line.map(|l| format!(" (line {l})")).unwrap_or_default())).unwrap_or_default();
+        let streak = broken_streaks()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&rel.to_lowercase())
+            .copied()
+            .unwrap_or(0);
+        let issue = after
+            .issue
+            .as_ref()
+            .map(|i| {
+                format!(
+                    "{}{}",
+                    i.message,
+                    i.line.map(|l| format!(" (line {l})")).unwrap_or_default()
+                )
+            })
+            .unwrap_or_default();
         if before_ok {
-            refusals.push(format!("REFUSED: {rel} would no longer parse: {issue}. Fix the edit, then apply again."));
+            refusals.push(format!(
+                "REFUSED: {rel} would no longer parse: {issue}. Fix the edit, then apply again."
+            ));
         } else if streak >= 1 {
             refusals.push(format!(
                 "REFUSED: {rel} still does not parse after your last edit too ({issue}); that would be {} edits in a row on a broken file. Fix the parse error first.",
@@ -276,7 +360,9 @@ pub(crate) fn write_atomic(abs: &Path, text: &str) -> Result<(), String> {
     }
     let tmp = abs.with_file_name(format!(
         ".{}.bbapply",
-        abs.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        abs.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
     ));
     std::fs::write(&tmp, text.as_bytes()).map_err(|e| format!("{}: {e}", abs.display()))?;
     std::fs::rename(&tmp, abs).map_err(|e| {
@@ -286,7 +372,9 @@ pub(crate) fn write_atomic(abs: &Path, text: &str) -> Result<(), String> {
 }
 
 pub fn apply(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
-    let root = cwd.filter(|p| p.is_dir()).ok_or("No workspace folder is known for this session.")?;
+    let root = cwd
+        .filter(|p| p.is_dir())
+        .ok_or("No workspace folder is known for this session.")?;
     let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
     let edits = parse_edits(args)?;
 
@@ -306,7 +394,10 @@ pub fn apply(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
         plans.push(plan_file(root, &group[0].path, group)?);
     }
 
-    let changed: Vec<&FilePlan> = plans.iter().filter(|p| !p.existed || p.before != p.after).collect();
+    let changed: Vec<&FilePlan> = plans
+        .iter()
+        .filter(|p| !p.existed || p.before != p.after)
+        .collect();
     if changed.is_empty() {
         return Ok("Nothing to do: every file already reads exactly like that. The edit has already been applied.".into());
     }
@@ -337,7 +428,11 @@ pub fn apply(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
     }
 
     let now = Instant::now();
-    let mut lines = vec![format!("Applied {} edit(s) to {} file(s), atomically.", edits.len(), changed.len())];
+    let mut lines = vec![format!(
+        "Applied {} edit(s) to {} file(s), atomically.",
+        edits.len(),
+        changed.len()
+    )];
     {
         let mut fps = fingerprints().lock().unwrap_or_else(|e| e.into_inner());
         let mut streaks = broken_streaks().lock().unwrap_or_else(|e| e.into_inner());
@@ -355,7 +450,10 @@ pub fn apply(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
             let state = if verdict.ok {
                 format!("parses ({})", verdict.checked)
             } else {
-                format!("DOES NOT PARSE: {}", verdict.issue.map(|i| i.message).unwrap_or_default())
+                format!(
+                    "DOES NOT PARSE: {}",
+                    verdict.issue.map(|i| i.message).unwrap_or_default()
+                )
             };
             lines.push(format!(
                 "  {}{}: now {} lines, {}",
@@ -411,7 +509,10 @@ mod tests {
         .unwrap();
         assert!(out.contains("Nothing was written"), "{out}");
         assert!(out.contains("`boot`"), "{out}");
-        assert!(!root.join("b.js").exists(), "atomic: the other file must not be created");
+        assert!(
+            !root.join("b.js").exists(),
+            "atomic: the other file must not be created"
+        );
     }
 
     #[test]
@@ -421,10 +522,16 @@ mod tests {
         let edit = serde_json::json!({ "path": "c.js", "find": "return 1;", "text": "return 2;" });
         let first = apply(&edit, Some(&root)).unwrap();
         assert!(first.starts_with("Applied 1 edit(s)"), "{first}");
-        assert!(std::fs::read_to_string(root.join("c.js")).unwrap().contains("return 2;"));
+        assert!(std::fs::read_to_string(root.join("c.js"))
+            .unwrap()
+            .contains("return 2;"));
         let again = apply(&edit, Some(&root));
         assert!(again.unwrap_err().contains("not found"));
-        let noop = apply(&serde_json::json!({ "path": "c.js", "find": "return 2;", "text": "return 2;" }), Some(&root)).unwrap();
+        let noop = apply(
+            &serde_json::json!({ "path": "c.js", "find": "return 2;", "text": "return 2;" }),
+            Some(&root),
+        )
+        .unwrap();
         assert!(noop.starts_with("Nothing to do"), "{noop}");
     }
 
@@ -432,8 +539,16 @@ mod tests {
     fn refuses_breaking_the_parse_and_escaping_the_folder() {
         let root = ws();
         std::fs::write(root.join("d.js"), "function g() {\n  return 1;\n}\n").unwrap();
-        let out = apply(&serde_json::json!({ "path": "d.js", "find": "return 1;\n}", "text": "return 1;" }), Some(&root)).unwrap();
+        let out = apply(
+            &serde_json::json!({ "path": "d.js", "find": "return 1;\n}", "text": "return 1;" }),
+            Some(&root),
+        )
+        .unwrap();
         assert!(out.contains("would no longer parse"), "{out}");
-        assert!(apply(&serde_json::json!({ "path": "../escape.js", "text": "x", "create": true }), Some(&root)).is_err());
+        assert!(apply(
+            &serde_json::json!({ "path": "../escape.js", "text": "x", "create": true }),
+            Some(&root)
+        )
+        .is_err());
     }
 }

@@ -42,7 +42,11 @@ static SESSIONS: Mutex<Option<HashMap<PathBuf, Session>>> = Mutex::new(None);
 pub fn find_tsserver(file: &Path) -> Option<PathBuf> {
     let mut dir = file.parent()?.to_path_buf();
     for _ in 0..10 {
-        let candidate = dir.join("node_modules").join("typescript").join("lib").join("tsserver.js");
+        let candidate = dir
+            .join("node_modules")
+            .join("typescript")
+            .join("lib")
+            .join("tsserver.js");
         if candidate.is_file() {
             return Some(candidate);
         }
@@ -65,9 +69,9 @@ fn spawn(tsserver: &Path) -> Result<Session, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("could not start Node.js for the type checker ({e}); is node on PATH?"))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        format!("could not start Node.js for the type checker ({e}); is node on PATH?")
+    })?;
     let stdin = child.stdin.take().ok_or("tsserver stdin unavailable")?;
     let stdout = child.stdout.take().ok_or("tsserver stdout unavailable")?;
     let (tx, rx) = channel::<Value>();
@@ -105,7 +109,13 @@ fn spawn(tsserver: &Path) -> Result<Session, String> {
             }
         }
     });
-    Ok(Session { child, stdin, frames: rx, seq: 0, warmed: false })
+    Ok(Session {
+        child,
+        stdin,
+        frames: rx,
+        seq: 0,
+        warmed: false,
+    })
 }
 
 impl Session {
@@ -113,18 +123,27 @@ impl Session {
         self.seq += 1;
         let payload = json!({ "seq": self.seq, "type": "request", "command": command, "arguments": arguments });
         writeln!(self.stdin, "{payload}").map_err(|e| format!("type checker went away: {e}"))?;
-        self.stdin.flush().map_err(|e| format!("type checker went away: {e}"))?;
+        self.stdin
+            .flush()
+            .map_err(|e| format!("type checker went away: {e}"))?;
         Ok(self.seq)
     }
 
     fn request(&mut self, command: &str, arguments: Value) -> Result<Value, String> {
         let seq = self.send(command, arguments)?;
-        let budget = if self.warmed { REQUEST_TIMEOUT } else { FIRST_REQUEST_TIMEOUT };
+        let budget = if self.warmed {
+            REQUEST_TIMEOUT
+        } else {
+            FIRST_REQUEST_TIMEOUT
+        };
         let deadline = Instant::now() + budget;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(format!("type checker did not answer within {}s", budget.as_secs()));
+                return Err(format!(
+                    "type checker did not answer within {}s",
+                    budget.as_secs()
+                ));
             }
             match self.frames.recv_timeout(left) {
                 Ok(frame) => {
@@ -133,7 +152,11 @@ impl Session {
                     {
                         self.warmed = true;
                         if frame.get("success").and_then(Value::as_bool) == Some(false) {
-                            return Err(frame.get("message").and_then(Value::as_str).unwrap_or("request failed").to_string());
+                            return Err(frame
+                                .get("message")
+                                .and_then(Value::as_str)
+                                .unwrap_or("request failed")
+                                .to_string());
                         }
                         return Ok(frame.get("body").cloned().unwrap_or(Value::Null));
                     }
@@ -149,11 +172,25 @@ fn to_diags(body: &Value) -> Vec<TypeDiag> {
         .map(|list| {
             list.iter()
                 .map(|d| TypeDiag {
-                    line: d.pointer("/start/line").and_then(Value::as_u64).unwrap_or(1) as usize,
-                    col: d.pointer("/start/offset").and_then(Value::as_u64).unwrap_or(1) as usize,
+                    line: d
+                        .pointer("/start/line")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(1) as usize,
+                    col: d
+                        .pointer("/start/offset")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(1) as usize,
                     code: d.get("code").and_then(Value::as_i64),
-                    category: d.get("category").and_then(Value::as_str).unwrap_or("error").to_string(),
-                    message: d.get("text").and_then(Value::as_str).unwrap_or("").to_string(),
+                    category: d
+                        .get("category")
+                        .and_then(Value::as_str)
+                        .unwrap_or("error")
+                        .to_string(),
+                    message: d
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
                 })
                 .collect()
         })
@@ -161,13 +198,23 @@ fn to_diags(body: &Value) -> Vec<TypeDiag> {
 }
 
 fn is_ts_like(file: &Path) -> bool {
-    let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(), "ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs")
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs"
+    )
 }
 
 /// Run `f` against the tsserver of the TypeScript installation that owns
 /// `file` (started on demand, kept alive). `f` gets the file's tsserver name.
-fn with_session<R>(file: &Path, f: impl FnOnce(&mut Session, &str) -> Result<R, String>) -> Result<R, String> {
+fn with_session<R>(
+    file: &Path,
+    f: impl FnOnce(&mut Session, &str) -> Result<R, String>,
+) -> Result<R, String> {
     if !is_ts_like(file) {
         return Err("not a TypeScript/JavaScript file".into());
     }
@@ -175,7 +222,9 @@ fn with_session<R>(file: &Path, f: impl FnOnce(&mut Session, &str) -> Result<R, 
     let name = file.to_string_lossy().replace('\\', "/");
     let mut guard = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let map = guard.get_or_insert_with(HashMap::new);
-    let alive = map.get_mut(&tsserver).is_some_and(|s| matches!(s.child.try_wait(), Ok(None)));
+    let alive = map
+        .get_mut(&tsserver)
+        .is_some_and(|s| matches!(s.child.try_wait(), Ok(None)));
     if !alive {
         map.remove(&tsserver);
         map.insert(tsserver.clone(), spawn(&tsserver)?);
@@ -200,8 +249,11 @@ fn reopen(session: &mut Session, name: &str, content: Option<&str>) -> Result<()
 pub fn diagnostics(file: &Path, content: Option<&str>) -> Result<Vec<TypeDiag>, String> {
     with_session(file, |session, name| {
         reopen(session, name, content)?;
-        let mut out = to_diags(&session.request("syntacticDiagnosticsSync", json!({ "file": name }))?);
-        out.extend(to_diags(&session.request("semanticDiagnosticsSync", json!({ "file": name }))?));
+        let mut out =
+            to_diags(&session.request("syntacticDiagnosticsSync", json!({ "file": name }))?);
+        out.extend(to_diags(
+            &session.request("semanticDiagnosticsSync", json!({ "file": name }))?,
+        ));
         out.sort_by(|a, b| a.line.cmp(&b.line).then(a.col.cmp(&b.col)));
         Ok(out)
     })
@@ -228,26 +280,59 @@ pub struct TsLocation {
 fn location(v: &Value, file: &str) -> TsLocation {
     let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(1) as usize;
     TsLocation {
-        file: v.get("file").and_then(Value::as_str).unwrap_or(file).to_string(),
+        file: v
+            .get("file")
+            .and_then(Value::as_str)
+            .unwrap_or(file)
+            .to_string(),
         line: n("/start/line"),
         offset: n("/start/offset"),
         end_line: n("/end/line"),
         end_offset: n("/end/offset"),
-        line_text: v.get("lineText").and_then(Value::as_str).unwrap_or("").to_string(),
-        is_definition: v.get("isDefinition").and_then(Value::as_bool).unwrap_or(false),
-        is_write: v.get("isWriteAccess").and_then(Value::as_bool).unwrap_or(false),
-        prefix: v.get("prefixText").and_then(Value::as_str).unwrap_or("").to_string(),
-        suffix: v.get("suffixText").and_then(Value::as_str).unwrap_or("").to_string(),
+        line_text: v
+            .get("lineText")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        is_definition: v
+            .get("isDefinition")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        is_write: v
+            .get("isWriteAccess")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        prefix: v
+            .get("prefixText")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        suffix: v
+            .get("suffixText")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
     }
 }
 
 /// Every reference to the symbol at `line`:`offset` of `file`, across the
 /// file's TypeScript project (the language service's find-all-references).
-pub fn references(file: &Path, line: usize, offset: usize) -> Result<(String, Vec<TsLocation>), String> {
+pub fn references(
+    file: &Path,
+    line: usize,
+    offset: usize,
+) -> Result<(String, Vec<TsLocation>), String> {
     with_session(file, |session, name| {
         reopen(session, name, None)?;
-        let body = session.request("references", json!({ "file": name, "line": line, "offset": offset }))?;
-        let symbol = body.get("symbolDisplayString").and_then(Value::as_str).unwrap_or("").to_string();
+        let body = session.request(
+            "references",
+            json!({ "file": name, "line": line, "offset": offset }),
+        )?;
+        let symbol = body
+            .get("symbolDisplayString")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let refs = body
             .get("refs")
             .and_then(Value::as_array)
@@ -280,13 +365,33 @@ pub fn rename_locations(file: &Path, line: usize, offset: usize) -> Result<TsRen
         )?;
         let info = body.get("info").cloned().unwrap_or(Value::Null);
         let mut out = TsRename {
-            can_rename: info.get("canRename").and_then(Value::as_bool).unwrap_or(false),
-            error: info.get("localizedErrorMessage").and_then(Value::as_str).map(str::to_string),
+            can_rename: info
+                .get("canRename")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            error: info
+                .get("localizedErrorMessage")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             locations: Vec::new(),
         };
-        for group in body.get("locs").and_then(Value::as_array).into_iter().flatten() {
-            let file = group.get("file").and_then(Value::as_str).unwrap_or(name).to_string();
-            for loc in group.get("locs").and_then(Value::as_array).into_iter().flatten() {
+        for group in body
+            .get("locs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let file = group
+                .get("file")
+                .and_then(Value::as_str)
+                .unwrap_or(name)
+                .to_string();
+            for loc in group
+                .get("locs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 let mut l = location(loc, &file);
                 l.file = file.clone();
                 out.locations.push(l);

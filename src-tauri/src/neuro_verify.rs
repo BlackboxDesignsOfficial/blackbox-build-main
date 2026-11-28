@@ -83,13 +83,54 @@ fn profile(lang: Lang) -> Option<Profile> {
         line_comment_needs_gap: false,
     };
     Some(match lang {
-        Lang::Js | Lang::Markup => Profile { line: &["//"], block: C_BLOCK, quotes: "'\"", template: true, regex: true, ..base },
-        Lang::Rust => Profile { line: &["//"], block: C_BLOCK, nest_block: true, multi_quotes: "\"", rust: true, ..base },
-        Lang::Python => Profile { line: &["#"], quotes: "'\"", triple: true, ..base },
-        Lang::C => Profile { line: &["//"], block: C_BLOCK, quotes: "'\"", multi_quotes: "`", triple: true, ..base },
-        Lang::Css => Profile { block: C_BLOCK, quotes: "'\"", ..base },
-        Lang::Scss => Profile { line: &["//"], block: C_BLOCK, quotes: "'\"", line_comment_needs_gap: true, ..base },
-        Lang::Lua => Profile { line: &["--"], quotes: "'\"", lua_long: true, ..base },
+        Lang::Js | Lang::Markup => Profile {
+            line: &["//"],
+            block: C_BLOCK,
+            quotes: "'\"",
+            template: true,
+            regex: true,
+            ..base
+        },
+        Lang::Rust => Profile {
+            line: &["//"],
+            block: C_BLOCK,
+            nest_block: true,
+            multi_quotes: "\"",
+            rust: true,
+            ..base
+        },
+        Lang::Python => Profile {
+            line: &["#"],
+            quotes: "'\"",
+            triple: true,
+            ..base
+        },
+        Lang::C => Profile {
+            line: &["//"],
+            block: C_BLOCK,
+            quotes: "'\"",
+            multi_quotes: "`",
+            triple: true,
+            ..base
+        },
+        Lang::Css => Profile {
+            block: C_BLOCK,
+            quotes: "'\"",
+            ..base
+        },
+        Lang::Scss => Profile {
+            line: &["//"],
+            block: C_BLOCK,
+            quotes: "'\"",
+            line_comment_needs_gap: true,
+            ..base
+        },
+        Lang::Lua => Profile {
+            line: &["--"],
+            quotes: "'\"",
+            lua_long: true,
+            ..base
+        },
         _ => return None,
     })
 }
@@ -110,8 +151,20 @@ pub struct Verdict {
 
 const REGEX_PREV: &str = "(,=:[!&|?{};+-*%~^";
 const REGEX_WORDS: &[&str] = &[
-    "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw",
-    "instanceof", "yield", "await",
+    "return",
+    "typeof",
+    "case",
+    "do",
+    "else",
+    "in",
+    "of",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "instanceof",
+    "yield",
+    "await",
 ];
 
 fn is_ident(c: char) -> bool {
@@ -225,7 +278,11 @@ impl<'a> Scanner<'a> {
 
     fn report(&mut self, message: String, line: usize, col: Option<usize>) {
         if self.issue.is_none() {
-            self.issue = Some(Issue { line: Some(line + self.offset), column: col, message });
+            self.issue = Some(Issue {
+                line: Some(line + self.offset),
+                column: col,
+                message,
+            });
         }
     }
 
@@ -244,7 +301,12 @@ impl<'a> Scanner<'a> {
             if c == '$' && self.s.get(j + 1) == Some(&'{') {
                 self.jump(j);
                 let col = self.col(j);
-                self.stack.push(Open { ch: '{', line: self.line, col, interp: true });
+                self.stack.push(Open {
+                    ch: '{',
+                    line: self.line,
+                    col,
+                    interp: true,
+                });
                 self.delta[2] += 1;
                 self.jump(j + 2);
                 return TemplateEnd::Interp;
@@ -290,376 +352,9 @@ fn scan<'a>(s: &'a [char], p: &'a Profile, offset: usize, stop_at_first: bool) -
     sc
 }
 
-fn run_scan(sc: &mut Scanner<'_>, stop_at_first: bool) {
-    let s = sc.s;
-    let p = sc.p;
-    let n = s.len();
-    let mut prev: Option<char> = None;
-    let mut prev_word = String::new();
-
-    while sc.i < n {
-        if sc.issue.is_some() && stop_at_first {
-            break;
-        }
-        let i = sc.i;
-        let ch = s[i];
-
-        if ch == '\n' {
-            sc.line += 1;
-            sc.line_start = i + 1;
-            sc.i += 1;
-            continue;
-        }
-        if ch == ' ' || ch == '\t' || ch == '\r' {
-            sc.i += 1;
-            continue;
-        }
-
-        if p.lua_long {
-            let is_comment = starts(s, i, "--[");
-            let at = if is_comment { i + 2 } else { i };
-            if s.get(at) == Some(&'[') {
-                let mut k = at + 1;
-                let mut level = 0;
-                while s.get(k) == Some(&'=') {
-                    level += 1;
-                    k += 1;
-                }
-                if s.get(k) == Some(&'[') {
-                    let close = format!("]{}]", "=".repeat(level));
-                    match find(s, k + 1, &close) {
-                        None => {
-                            let col = sc.col(i);
-                            let line = sc.line;
-                            sc.report(
-                                if is_comment { "Unterminated long comment opened here." } else { "Unterminated long string opened here." }.into(),
-                                line,
-                                Some(col),
-                            );
-                            if sc.open_at_end.is_empty() {
-                                sc.open_at_end = if is_comment { "comment" } else { "string" };
-                            }
-                            sc.jump(n);
-                        }
-                        Some(end) => {
-                            sc.jump(end + close.chars().count());
-                            if !is_comment {
-                                prev = Some(']');
-                                prev_word.clear();
-                            }
-                        }
-                    }
-                    continue;
-                }
-            }
-        }
-
-        if let Some(tok) = p.line.iter().find(|tok| starts(s, i, tok)) {
-            let _ = tok;
-            let gap_ok = !p.line_comment_needs_gap
-                || i == 0
-                || matches!(s[i - 1], ' ' | '\t' | '\r' | '\n' | ';' | '{' | '}');
-            if gap_ok {
-                let mut k = i;
-                while k < n && s[k] != '\n' {
-                    k += 1;
-                }
-                sc.i = k;
-                continue;
-            }
-        }
-
-        if let Some((open, close)) = p.block.iter().find(|(open, _)| starts(s, i, open)) {
-            let mut depth = 1;
-            let mut j = i + open.chars().count();
-            while j < n && depth > 0 {
-                if p.nest_block && starts(s, j, open) {
-                    depth += 1;
-                    j += open.chars().count();
-                    continue;
-                }
-                if starts(s, j, close) {
-                    depth -= 1;
-                    j += close.chars().count();
-                    continue;
-                }
-                j += 1;
-            }
-            if depth > 0 {
-                let col = sc.col(i);
-                let line = sc.line;
-                sc.report("Unterminated block comment opened here.".into(), line, Some(col));
-                if sc.open_at_end.is_empty() {
-                    sc.open_at_end = "comment";
-                }
-            }
-            sc.jump(j);
-            continue;
-        }
-
-        if p.rust {
-            if (ch == 'r' || ch == 'b') && !(i > 0 && is_ident(s[i - 1])) {
-                let mut k = i;
-                if s[k] == 'b' {
-                    k += 1;
-                }
-                if s.get(k) == Some(&'r') {
-                    k += 1;
-                    let mut hashes = 0;
-                    while s.get(k) == Some(&'#') {
-                        hashes += 1;
-                        k += 1;
-                    }
-                    if s.get(k) == Some(&'"') {
-                        let close = format!("\"{}", "#".repeat(hashes));
-                        match find(s, k + 1, &close) {
-                            None => {
-                                let col = sc.col(i);
-                                let line = sc.line;
-                                sc.report("Unterminated raw string opened here.".into(), line, Some(col));
-                                if sc.open_at_end.is_empty() {
-                                    sc.open_at_end = "string";
-                                }
-                                sc.jump(n);
-                            }
-                            Some(end) => sc.jump(end + close.chars().count()),
-                        }
-                        prev = Some('"');
-                        prev_word.clear();
-                        continue;
-                    }
-                }
-            }
-            if ch == '\'' {
-                if let Some(len) = rust_char_len(s, i) {
-                    sc.jump(i + len);
-                    prev = Some('\'');
-                    prev_word.clear();
-                } else {
-                    sc.i += 1; // a lifetime or a loop label
-                }
-                continue;
-            }
-        }
-
-        if p.triple && (starts(s, i, "\"\"\"") || starts(s, i, "'''")) {
-            let q: String = s[i..i + 3].iter().collect();
-            let mut j = i + 3;
-            while j < n {
-                if s[j] == '\\' {
-                    j += 2;
-                    continue;
-                }
-                if starts(s, j, &q) {
-                    break;
-                }
-                j += 1;
-            }
-            if j >= n {
-                let col = sc.col(i);
-                let line = sc.line;
-                sc.report("Unterminated triple-quoted string opened here.".into(), line, Some(col));
-                if sc.open_at_end.is_empty() {
-                    sc.open_at_end = "string";
-                }
-                sc.jump(n);
-                continue;
-            }
-            sc.jump(j + 3);
-            prev = q.chars().next();
-            prev_word.clear();
-            continue;
-        }
-
-        if p.template && ch == '`' {
-            let start_line = sc.line;
-            let start_col = sc.col(i);
-            sc.jump(i + 1);
-            if sc.template_body() == TemplateEnd::Eof {
-                sc.report("Unterminated template literal opened here.".into(), start_line, Some(start_col));
-                if sc.open_at_end.is_empty() {
-                    sc.open_at_end = "template";
-                }
-            }
-            prev = Some('`');
-            prev_word.clear();
-            continue;
-        }
-
-        if p.multi_quotes.contains(ch) {
-            let mut j = i + 1;
-            while j < n {
-                if s[j] == '\\' && ch != '`' {
-                    j += 2;
-                    continue;
-                }
-                if s[j] == ch {
-                    break;
-                }
-                j += 1;
-            }
-            if j >= n {
-                let col = sc.col(i);
-                let line = sc.line;
-                sc.report("Unterminated string opened here.".into(), line, Some(col));
-                if sc.open_at_end.is_empty() {
-                    sc.open_at_end = "string";
-                }
-                sc.jump(n);
-                continue;
-            }
-            sc.jump(j + 1);
-            prev = Some(ch);
-            prev_word.clear();
-            continue;
-        }
-
-        if p.quotes.contains(ch) {
-            let mut j = i + 1;
-            let mut closed = false;
-            while j < n {
-                let c = s[j];
-                if c == '\\' {
-                    j += 2;
-                    continue;
-                }
-                if c == '\n' {
-                    break;
-                }
-                if c == ch {
-                    closed = true;
-                    break;
-                }
-                j += 1;
-            }
-            if closed {
-                sc.jump(j + 1);
-                prev = Some(ch);
-                prev_word.clear();
-            } else {
-                sc.i += 1; // an apostrophe in JSX text, not a string
-            }
-            continue;
-        }
-
-        if p.regex && ch == '/' {
-            let allowed = prev.is_none()
-                || (prev_word.is_empty() && prev.is_some_and(|c| REGEX_PREV.contains(c)))
-                || REGEX_WORDS.contains(&prev_word.as_str());
-            if allowed {
-                let mut j = i + 1;
-                let mut in_class = false;
-                let mut ok = false;
-                while j < n {
-                    let c = s[j];
-                    if c == '\n' {
-                        break;
-                    }
-                    if c == '\\' {
-                        j += 2;
-                        continue;
-                    }
-                    if c == '[' {
-                        in_class = true;
-                    } else if c == ']' {
-                        in_class = false;
-                    } else if c == '/' && !in_class {
-                        ok = true;
-                        break;
-                    }
-                    j += 1;
-                }
-                if ok {
-                    j += 1;
-                    while j < n && s[j].is_ascii_alphabetic() {
-                        j += 1;
-                    }
-                    sc.jump(j);
-                    prev = Some('a');
-                    prev_word.clear();
-                    continue;
-                }
-            }
-            prev = Some('/');
-            prev_word.clear();
-            sc.i += 1;
-            continue;
-        }
-
-        if is_ident(ch) {
-            let mut j = i + 1;
-            while j < n && is_ident(s[j]) {
-                j += 1;
-            }
-            prev_word = s[i..j].iter().collect();
-            prev = Some(s[j - 1]);
-            sc.i = j;
-            continue;
-        }
-
-        if matches!(ch, '(' | '[' | '{') {
-            let col = sc.col(i);
-            let line = sc.line;
-            sc.stack.push(Open { ch, line, col, interp: false });
-            sc.delta[bracket_index(ch)] += 1;
-            prev = Some(ch);
-            prev_word.clear();
-            sc.i += 1;
-            continue;
-        }
-
-        if matches!(ch, ')' | ']' | '}') {
-            sc.delta[bracket_index(ch)] -= 1;
-            let col = sc.col(i);
-            let line = sc.line;
-            match sc.stack.pop() {
-                None => sc.report(format!("Unmatched closing \"{ch}\" — there is no opening bracket for it."), line, Some(col)),
-                Some(top) if top.ch != opener_for(ch) => {
-                    let opened = top.line + sc.offset;
-                    sc.report(
-                        format!("Mismatched bracket: \"{}\" opened on line {opened} is closed by \"{ch}\".", top.ch),
-                        line,
-                        Some(col),
-                    );
-                }
-                Some(top) if top.interp => {
-                    sc.i += 1;
-                    let start_line = sc.line;
-                    if sc.template_body() == TemplateEnd::Eof {
-                        sc.report("Unterminated template literal.".into(), start_line, None);
-                        if sc.open_at_end.is_empty() {
-                            sc.open_at_end = "template";
-                        }
-                    }
-                    prev = Some('`');
-                    prev_word.clear();
-                    continue;
-                }
-                Some(_) => {}
-            }
-            prev = Some(ch);
-            prev_word.clear();
-            sc.i += 1;
-            continue;
-        }
-
-        prev = Some(if ch == '>' && i > 0 && s[i - 1] == '=' { '=' } else { ch });
-        prev_word.clear();
-        sc.i += 1;
-    }
-
-    if sc.issue.is_none() {
-        if let Some(top) = sc.stack.last() {
-            let message = if top.interp {
-                "Unterminated ${…} in a template literal opened here.".to_string()
-            } else {
-                format!("Unclosed \"{}\" opened here — {} bracket(s) never closed.", top.ch, sc.stack.len())
-            };
-            let (line, col) = (top.line, top.col);
-            sc.report(message, line, Some(col));
-        }
-    }
-}
+#[path = "neuro_verify_scan.rs"]
+mod scan_loop;
+use scan_loop::run_scan;
 
 /// Scan and keep only the verdict.
 fn scan_issue(text: &str, p: &Profile, offset: usize) -> Option<Issue> {
@@ -677,7 +372,10 @@ pub fn bracket_shape(fragment: &str, path: &str) -> String {
     };
     let chars: Vec<char> = fragment.chars().collect();
     let sc = scan(&chars, &p, 0, false);
-    format!("{},{},{},{}", sc.delta[0], sc.delta[1], sc.delta[2], sc.open_at_end)
+    format!(
+        "{},{},{},{}",
+        sc.delta[0], sc.delta[1], sc.delta[2], sc.open_at_end
+    )
 }
 
 /* ------------------------------------------------------------------ */
@@ -725,13 +423,23 @@ fn check_json(text: &str) -> Option<Issue> {
             if serde_json::from_str::<serde_json::Value>(&strip_jsonc(body)).is_ok() {
                 return None;
             }
-            Some(Issue { line: Some(e.line()), column: Some(e.column()), message: e.to_string() })
+            Some(Issue {
+                line: Some(e.line()),
+                column: Some(e.column()),
+                message: e.to_string(),
+            })
         }
     }
 }
 
 const JS_TYPES: &[&str] = &[
-    "module", "text/javascript", "application/javascript", "text/babel", "text/jsx", "ts", "typescript",
+    "module",
+    "text/javascript",
+    "application/javascript",
+    "text/babel",
+    "text/jsx",
+    "ts",
+    "typescript",
 ];
 
 fn script_blocks(text: &str) -> Vec<(String, usize)> {
@@ -741,15 +449,21 @@ fn script_blocks(text: &str) -> Vec<(String, usize)> {
     while let Some(rel) = lower[from..].find("<script") {
         let start = from + rel;
         let after = start + "<script".len();
-        let Some(next) = lower[after..].chars().next() else { break };
+        let Some(next) = lower[after..].chars().next() else {
+            break;
+        };
         if !(next.is_whitespace() || next == '>') {
             from = after;
             continue;
         }
-        let Some(gt_rel) = lower[after..].find('>') else { break };
+        let Some(gt_rel) = lower[after..].find('>') else {
+            break;
+        };
         let gt = after + gt_rel;
         let attrs = &lower[after..gt];
-        let Some(close_rel) = lower[gt + 1..].find("</script") else { break };
+        let Some(close_rel) = lower[gt + 1..].find("</script") else {
+            break;
+        };
         let close = gt + 1 + close_rel;
         from = close + "</script".len();
         if let Some(t) = attrs.find("type") {
@@ -781,25 +495,53 @@ pub fn check_syntax(path: &str, text: &str) -> Verdict {
     match lang {
         Lang::Json => {
             let issue = check_json(text);
-            Verdict { ok: issue.is_none(), checked: "json".into(), issue }
+            Verdict {
+                ok: issue.is_none(),
+                checked: "json".into(),
+                issue,
+            }
         }
         Lang::Markup => {
             let blocks = script_blocks(text);
             let js = profile(Lang::Js).expect("js profile");
             for (body, offset) in &blocks {
                 if let Some(issue) = scan_issue(body, &js, *offset) {
-                    return Verdict { ok: false, checked: format!("script blocks ({})", blocks.len()), issue: Some(issue) };
+                    return Verdict {
+                        ok: false,
+                        checked: format!("script blocks ({})", blocks.len()),
+                        issue: Some(issue),
+                    };
                 }
             }
-            let checked = if blocks.is_empty() { "nothing parseable".to_string() } else { format!("script blocks ({})", blocks.len()) };
-            Verdict { ok: true, checked, issue: None }
+            let checked = if blocks.is_empty() {
+                "nothing parseable".to_string()
+            } else {
+                format!("script blocks ({})", blocks.len())
+            };
+            Verdict {
+                ok: true,
+                checked,
+                issue: None,
+            }
         }
-        Lang::Prose => Verdict { ok: true, checked: "prose (not parsed)".into(), issue: None },
+        Lang::Prose => Verdict {
+            ok: true,
+            checked: "prose (not parsed)".into(),
+            issue: None,
+        },
         _ => match profile(lang) {
-            None => Verdict { ok: true, checked: "not checked".into(), issue: None },
+            None => Verdict {
+                ok: true,
+                checked: "not checked".into(),
+                issue: None,
+            },
             Some(p) => {
                 let issue = scan_issue(text, &p, 0);
-                Verdict { ok: issue.is_none(), checked: "bracket balance".into(), issue }
+                Verdict {
+                    ok: issue.is_none(),
+                    checked: "bracket balance".into(),
+                    issue,
+                }
             }
         },
     }
@@ -891,7 +633,8 @@ pub fn glob_to_regex(glob: &str) -> Option<Regex> {
             '{' => {
                 if let Some(end) = g[i..].iter().position(|c| *c == '}') {
                     let inner: String = g[i + 1..i + end].iter().collect();
-                    let options: Vec<String> = inner.split(',').map(|o| regex::escape(o.trim())).collect();
+                    let options: Vec<String> =
+                        inner.split(',').map(|o| regex::escape(o.trim())).collect();
                     body.push_str(&format!("(?:{})", options.join("|")));
                     i += end + 1;
                     continue;
@@ -903,13 +646,21 @@ pub fn glob_to_regex(glob: &str) -> Option<Regex> {
         i += 1;
     }
     let has_slash = g.contains(&'/');
-    let full = if has_slash { format!("(?:^|/){body}$") } else { format!("^{body}$") };
+    let full = if has_slash {
+        format!("(?:^|/){body}$")
+    } else {
+        format!("^{body}$")
+    };
     RegexBuilder::new(&full).case_insensitive(true).build().ok()
 }
 
 pub fn rule_applies_to(rule: &Rule, path: &str) -> bool {
-    let Some(files) = &rule.files else { return true };
-    let Some(re) = glob_to_regex(files) else { return false };
+    let Some(files) = &rule.files else {
+        return true;
+    };
+    let Some(re) = glob_to_regex(files) else {
+        return false;
+    };
     let normal = path.replace('\\', "/");
     if files.contains('/') {
         re.is_match(&normal)
@@ -924,9 +675,21 @@ pub fn rule_violation(rule: &Rule, text: &str) -> Option<(Option<usize>, String)
     match re.find(text) {
         Some(m) if !rule.present => {
             let line = text[..m.start()].matches('\n').count() + 1;
-            Some((Some(line), format!("forbidden pattern /{}/ found", rule.pattern.trim_matches('/'))))
+            Some((
+                Some(line),
+                format!(
+                    "forbidden pattern /{}/ found",
+                    rule.pattern.trim_matches('/')
+                ),
+            ))
         }
-        None if rule.present => Some((None, format!("required pattern /{}/ is missing", rule.pattern.trim_matches('/')))),
+        None if rule.present => Some((
+            None,
+            format!(
+                "required pattern /{}/ is missing",
+                rule.pattern.trim_matches('/')
+            ),
+        )),
         _ => None,
     }
 }

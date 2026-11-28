@@ -137,16 +137,14 @@ mod process_limits;
 
 mod process_util;
 
+mod coding_mcp;
+mod html_preview_window;
 mod neuro_agents;
+mod neuro_apply;
 mod neuro_bm25;
 mod neuro_checks;
-mod html_preview_window;
-mod neuro_apply;
-mod neuro_prolog;
-mod neuro_embed;
-mod neuro_snapshot;
-mod coding_mcp;
 mod neuro_core_pack;
+mod neuro_embed;
 mod neuro_fs;
 mod neuro_index;
 mod neuro_intel;
@@ -155,6 +153,8 @@ mod neuro_matchers;
 mod neuro_mcp;
 mod neuro_meaning;
 mod neuro_pipeline;
+mod neuro_prolog;
+mod neuro_snapshot;
 
 mod app_update;
 mod neuro_memory;
@@ -442,8 +442,6 @@ pub fn run() {
                 // come from platform tauri conf, not last-run chrome state.
                 .build()
         });
-
-
 
     builder
 

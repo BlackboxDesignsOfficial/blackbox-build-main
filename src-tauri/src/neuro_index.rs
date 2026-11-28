@@ -36,16 +36,82 @@ const STAGE1_FILES: usize = 12;
 const MAX_INDEXES: usize = 4;
 
 const SKIP_DIRS: &[&str] = &[
-    "node_modules", "target", "dist", "build", "out", "coverage", "vendor", "__pycache__", "bin", "obj",
-    "gen", "generated", "venv", "env",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    "vendor",
+    "__pycache__",
+    "bin",
+    "obj",
+    "gen",
+    "generated",
+    "venv",
+    "env",
 ];
 
 const CODE_NOISE: &[&str] = &[
-    "const", "let", "var", "return", "function", "import", "export", "from", "true", "false", "null",
-    "undefined", "self", "pub", "fn", "use", "mut", "impl", "struct", "if", "else", "for", "while",
-    "the", "and", "this", "new", "type", "string", "number", "void", "async", "await", "def", "class",
-    "none", "some", "ok", "err", "match", "crate", "super", "static", "public", "private", "int", "end",
-    "local", "then", "do", "is", "in", "of", "to", "be", "it", "as", "or", "not",
+    "const",
+    "let",
+    "var",
+    "return",
+    "function",
+    "import",
+    "export",
+    "from",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "self",
+    "pub",
+    "fn",
+    "use",
+    "mut",
+    "impl",
+    "struct",
+    "if",
+    "else",
+    "for",
+    "while",
+    "the",
+    "and",
+    "this",
+    "new",
+    "type",
+    "string",
+    "number",
+    "void",
+    "async",
+    "await",
+    "def",
+    "class",
+    "none",
+    "some",
+    "ok",
+    "err",
+    "match",
+    "crate",
+    "super",
+    "static",
+    "public",
+    "private",
+    "int",
+    "end",
+    "local",
+    "then",
+    "do",
+    "is",
+    "in",
+    "of",
+    "to",
+    "be",
+    "it",
+    "as",
+    "or",
+    "not",
 ];
 
 #[derive(Clone, Debug)]
@@ -153,8 +219,8 @@ fn patterns(lang: Lang) -> &'static [Pattern] {
 }
 
 const NOT_NAMES: &[&str] = &[
-    "if", "for", "while", "switch", "catch", "return", "function", "else", "with", "do", "try", "new",
-    "typeof", "sizeof", "await", "match", "loop", "defer", "go",
+    "if", "for", "while", "switch", "catch", "return", "function", "else", "with", "do", "try",
+    "new", "typeof", "sizeof", "await", "match", "loop", "defer", "go",
 ];
 
 fn indent_of(line: &str) -> usize {
@@ -176,8 +242,12 @@ pub fn outline(path: &str, text: &str) -> Vec<Sym> {
             continue;
         }
         for p in pats {
-            let Some(caps) = p.re.captures(line) else { continue };
-            let Some(name) = caps.get(2).map(|m| m.as_str()) else { continue };
+            let Some(caps) = p.re.captures(line) else {
+                continue;
+            };
+            let Some(name) = caps.get(2).map(|m| m.as_str()) else {
+                continue;
+            };
             if NOT_NAMES.contains(&name) {
                 continue;
             }
@@ -245,14 +315,23 @@ fn analyze(root: &Path, rel: String, mtime: SystemTime, size: u64) -> Option<Fil
     }
     let mut freq: HashMap<String, usize> = HashMap::new();
     for t in tokenize(&text) {
-        if t.len() >= 3 && !CODE_NOISE.contains(&t.as_str()) && !t.bytes().all(|b| b.is_ascii_digit()) {
+        if t.len() >= 3
+            && !CODE_NOISE.contains(&t.as_str())
+            && !t.bytes().all(|b| b.is_ascii_digit())
+        {
             *freq.entry(t).or_insert(0) += 1;
         }
     }
     let mut vocab: Vec<(String, usize)> = freq.into_iter().collect();
     vocab.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     terms.extend(vocab.into_iter().take(MAX_VOCAB).map(|(t, _)| t));
-    Some(FileEntry { rel, mtime, size, symbols, terms: with_stems(terms) })
+    Some(FileEntry {
+        rel,
+        mtime,
+        size,
+        symbols,
+        terms: with_stems(terms),
+    })
 }
 
 fn walk(root: &Path) -> Vec<(String, SystemTime, u64)> {
@@ -264,17 +343,26 @@ fn walk(root: &Path) -> Vec<(String, SystemTime, u64)> {
         if dirs > MAX_WALK_DIRS || out.len() >= MAX_FILES {
             break;
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             if kind.is_dir() {
-                if depth < MAX_DEPTH && !name.starts_with('.') && !SKIP_DIRS.contains(&name.as_str()) {
+                if depth < MAX_DEPTH
+                    && !name.starts_with('.')
+                    && !SKIP_DIRS.contains(&name.as_str())
+                {
                     stack.push((entry.path(), depth + 1));
                 }
                 continue;
             }
-            if !kind.is_file() || matches!(language_for(&name), Lang::None | Lang::Prose | Lang::Json) {
+            if !kind.is_file()
+                || matches!(language_for(&name), Lang::None | Lang::Prose | Lang::Json)
+            {
                 continue;
             }
             if name.ends_with(".min.js") || name.ends_with(".d.ts") || name.contains(".bundle.") {
@@ -285,7 +373,11 @@ fn walk(root: &Path) -> Vec<(String, SystemTime, u64)> {
                 continue;
             }
             let Ok(mtime) = meta.modified() else { continue };
-            let Ok(rel) = entry.path().strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")) else {
+            let Ok(rel) = entry
+                .path()
+                .strip_prefix(root)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+            else {
                 continue;
             };
             out.push((rel, mtime, meta.len()));
@@ -296,7 +388,13 @@ fn walk(root: &Path) -> Vec<(String, SystemTime, u64)> {
 
 impl WorkspaceIndex {
     fn new(root: PathBuf) -> Self {
-        Self { root, files: Vec::new(), bm25: Bm25Index::new(), names: HashMap::new(), refreshed: None }
+        Self {
+            root,
+            files: Vec::new(),
+            bm25: Bm25Index::new(),
+            names: HashMap::new(),
+            refreshed: None,
+        }
     }
 
     pub fn file_count(&self) -> usize {
@@ -312,8 +410,10 @@ impl WorkspaceIndex {
             return;
         }
         let listing = walk(&self.root);
-        let mut old: HashMap<String, FileEntry> =
-            std::mem::take(&mut self.files).into_iter().map(|f| (f.rel.clone(), f)).collect();
+        let mut old: HashMap<String, FileEntry> = std::mem::take(&mut self.files)
+            .into_iter()
+            .map(|f| (f.rel.clone(), f))
+            .collect();
         let mut changed = self.refreshed.is_none();
         let mut next = Vec::with_capacity(listing.len());
         for (rel, mtime, size) in listing {
@@ -363,7 +463,12 @@ impl WorkspaceIndex {
 
     /// Ranked symbols (or files) for a query, plus the text of every stage-2 file.
     /// `prefer` paths are always included in stage 2.
-    pub fn locate(&self, query: &str, limit: usize, prefer: &[String]) -> (Vec<LocateHit>, HashMap<String, String>) {
+    pub fn locate(
+        &self,
+        query: &str,
+        limit: usize,
+        prefer: &[String],
+    ) -> (Vec<LocateHit>, HashMap<String, String>) {
         let terms = query_terms(query);
         let mut texts: HashMap<String, String> = HashMap::new();
         if terms.is_empty() || self.files.is_empty() {
@@ -376,7 +481,11 @@ impl WorkspaceIndex {
         stage1.truncate(STAGE1_FILES);
         for p in prefer {
             let normal = p.replace('\\', "/");
-            if let Some(i) = self.files.iter().position(|f| normal.ends_with(&f.rel) || f.rel.ends_with(&normal)) {
+            if let Some(i) = self
+                .files
+                .iter()
+                .position(|f| normal.ends_with(&f.rel) || f.rel.ends_with(&normal))
+            {
                 if !stage1.iter().any(|(j, _)| *j == i) {
                     let top = stage1.first().map(|s| s.1).unwrap_or(1.0);
                     stage1.insert(0, (i, top));
@@ -387,15 +496,23 @@ impl WorkspaceIndex {
 
         let mut hits: Vec<LocateHit> = Vec::new();
         for (fi, fscore) in &stage1 {
-            let Some(file) = self.files.get(*fi) else { continue };
-            let Ok(text) = std::fs::read_to_string(self.root.join(&file.rel)) else { continue };
+            let Some(file) = self.files.get(*fi) else {
+                continue;
+            };
+            let Ok(text) = std::fs::read_to_string(self.root.join(&file.rel)) else {
+                continue;
+            };
             let lines: Vec<&str> = text.lines().collect();
             let file_share = fscore / best;
             let mut any = false;
             for sym in &file.symbols {
-                let name_set: HashSet<String> = with_stems(name_terms(&sym.name)).into_iter().collect();
+                let name_set: HashSet<String> =
+                    with_stems(name_terms(&sym.name)).into_iter().collect();
                 let body_end = sym.end.min(sym.start + 400).min(lines.len());
-                let body = lines.get(sym.start.saturating_sub(1)..body_end).map(|b| b.join("\n")).unwrap_or_default();
+                let body = lines
+                    .get(sym.start.saturating_sub(1)..body_end)
+                    .map(|b| b.join("\n"))
+                    .unwrap_or_default();
                 let body_set: HashSet<String> = with_stems(tokenize(&body)).into_iter().collect();
                 let mut name_hits = Vec::new();
                 let mut body_hits = Vec::new();
@@ -440,7 +557,12 @@ impl WorkspaceIndex {
             }
             texts.insert(file.rel.clone(), text);
         }
-        hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.path.cmp(&b.path)).then(a.start.cmp(&b.start)));
+        hits.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then(a.path.cmp(&b.path))
+                .then(a.start.cmp(&b.start))
+        });
         hits.truncate(limit.max(1));
         (hits, texts)
     }
@@ -469,7 +591,9 @@ fn index_for<R>(root: &Path, force: bool, f: impl FnOnce(&WorkspaceIndex) -> R) 
             map.remove(&evict);
         }
     }
-    let index = map.entry(key.clone()).or_insert_with(|| WorkspaceIndex::new(key));
+    let index = map
+        .entry(key.clone())
+        .or_insert_with(|| WorkspaceIndex::new(key));
     index.refresh(force);
     f(index)
 }
@@ -508,9 +632,38 @@ pub struct ChunkRef {
 }
 
 const CALL_KEYWORDS: &[&str] = &[
-    "if", "for", "while", "switch", "catch", "return", "function", "match", "loop", "typeof", "sizeof",
-    "new", "await", "async", "super", "self", "Some", "Ok", "Err", "None", "Box", "Vec", "String",
-    "format", "println", "vec", "assert", "assert_eq", "require", "import", "export", "console",
+    "if",
+    "for",
+    "while",
+    "switch",
+    "catch",
+    "return",
+    "function",
+    "match",
+    "loop",
+    "typeof",
+    "sizeof",
+    "new",
+    "await",
+    "async",
+    "super",
+    "self",
+    "Some",
+    "Ok",
+    "Err",
+    "None",
+    "Box",
+    "Vec",
+    "String",
+    "format",
+    "println",
+    "vec",
+    "assert",
+    "assert_eq",
+    "require",
+    "import",
+    "export",
+    "console",
 ];
 
 impl WorkspaceIndex {
@@ -524,14 +677,32 @@ impl WorkspaceIndex {
     pub fn chunks(&self) -> Vec<ChunkRef> {
         let mut out = Vec::new();
         for f in &self.files {
-            let nanos = f.mtime.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+            let nanos = f
+                .mtime
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0);
             let stamp = nanos ^ f.size.rotate_left(32);
             if f.symbols.is_empty() {
-                out.push(ChunkRef { path: f.rel.clone(), name: None, kind: "file", start: 1, end: 0, stamp });
+                out.push(ChunkRef {
+                    path: f.rel.clone(),
+                    name: None,
+                    kind: "file",
+                    start: 1,
+                    end: 0,
+                    stamp,
+                });
                 continue;
             }
             for s in &f.symbols {
-                out.push(ChunkRef { path: f.rel.clone(), name: Some(s.name.clone()), kind: s.kind, start: s.start, end: s.end, stamp });
+                out.push(ChunkRef {
+                    path: f.rel.clone(),
+                    name: Some(s.name.clone()),
+                    kind: s.kind,
+                    start: s.start,
+                    end: s.end,
+                    stamp,
+                });
             }
         }
         out
@@ -539,12 +710,18 @@ impl WorkspaceIndex {
 
     pub fn outline_of(&self, rel: &str) -> Option<Vec<Sym>> {
         let normal = rel.replace('\\', "/");
-        self.files.iter().find(|f| f.rel == normal).map(|f| f.symbols.clone())
+        self.files
+            .iter()
+            .find(|f| f.rel == normal)
+            .map(|f| f.symbols.clone())
     }
 
     /// Where `name(` is called, across the workspace (definitions excluded).
     pub fn callers(&self, name: &str, limit: usize) -> Vec<CallSite> {
-        let Ok(re) = Regex::new(&format!(r"(?:^|[^\w$.])(?:\w+\.)?{}\s*(?:::<[^>]*>)?\(", regex::escape(name))) else {
+        let Ok(re) = Regex::new(&format!(
+            r"(?:^|[^\w$.])(?:\w+\.)?{}\s*(?:::<[^>]*>)?\(",
+            regex::escape(name)
+        )) else {
             return Vec::new();
         };
         let lower = name.to_lowercase();
@@ -553,7 +730,9 @@ impl WorkspaceIndex {
             if out.len() >= limit {
                 break;
             }
-            let Ok(text) = std::fs::read_to_string(self.root.join(&file.rel)) else { continue };
+            let Ok(text) = std::fs::read_to_string(self.root.join(&file.rel)) else {
+                continue;
+            };
             if !text.contains(name) {
                 continue;
             }
@@ -575,7 +754,12 @@ impl WorkspaceIndex {
                     .filter(|s| s.start <= n && s.end >= n)
                     .max_by_key(|s| s.start)
                     .map(|s| s.name.clone());
-                out.push(CallSite { path: file.rel.clone(), line: n, text: line.trim().chars().take(160).collect(), within });
+                out.push(CallSite {
+                    path: file.rel.clone(),
+                    line: n,
+                    text: line.trim().chars().take(160).collect(),
+                    within,
+                });
                 if out.len() >= limit {
                     break;
                 }
@@ -587,20 +771,39 @@ impl WorkspaceIndex {
     /// What a symbol calls that is defined somewhere in the workspace.
     pub fn callees(&self, rel: &str, name: &str, limit: usize) -> Vec<Callee> {
         let normal = rel.replace('\\', "/");
-        let Some(file) = self.files.iter().find(|f| f.rel == normal) else { return Vec::new() };
-        let Some(sym) = file.symbols.iter().find(|s| s.name == name) else { return Vec::new() };
-        let Ok(text) = std::fs::read_to_string(self.root.join(&file.rel)) else { return Vec::new() };
-        let Ok(re) = Regex::new(r"([A-Za-z_$][\w$]*)\s*(?:::<[^>]*>)?\(") else { return Vec::new() };
-        let body: Vec<&str> = text.lines().skip(sym.start).take(sym.end.saturating_sub(sym.start)).collect();
+        let Some(file) = self.files.iter().find(|f| f.rel == normal) else {
+            return Vec::new();
+        };
+        let Some(sym) = file.symbols.iter().find(|s| s.name == name) else {
+            return Vec::new();
+        };
+        let Ok(text) = std::fs::read_to_string(self.root.join(&file.rel)) else {
+            return Vec::new();
+        };
+        let Ok(re) = Regex::new(r"([A-Za-z_$][\w$]*)\s*(?:::<[^>]*>)?\(") else {
+            return Vec::new();
+        };
+        let body: Vec<&str> = text
+            .lines()
+            .skip(sym.start)
+            .take(sym.end.saturating_sub(sym.start))
+            .collect();
         let mut out: Vec<Callee> = Vec::new();
         for line in body {
             for caps in re.captures_iter(line) {
                 let called = &caps[1];
-                if called == name || CALL_KEYWORDS.contains(&called) || out.iter().any(|c| c.name == called) {
+                if called == name
+                    || CALL_KEYWORDS.contains(&called)
+                    || out.iter().any(|c| c.name == called)
+                {
                     continue;
                 }
                 if let Some((path, def)) = self.definitions(called).into_iter().next() {
-                    out.push(Callee { name: def.name.clone(), path, line: def.start });
+                    out.push(Callee {
+                        name: def.name.clone(),
+                        path,
+                        line: def.start,
+                    });
                     if out.len() >= limit {
                         return out;
                     }
@@ -615,7 +818,11 @@ impl WorkspaceIndex {
 /// rewarded for consecutive runs, segment starts (after / _ - . or a camel hump)
 /// and for landing in the file name; shorter paths win ties.
 pub fn fuzzy_score(query: &str, path: &str) -> Option<(f64, Vec<usize>)> {
-    let q: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).flat_map(|c| c.to_lowercase()).collect();
+    let q: Vec<char> = query
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(|c| c.to_lowercase())
+        .collect();
     if q.is_empty() {
         return Some((0.0, Vec::new()));
     }
@@ -624,7 +831,10 @@ pub fn fuzzy_score(query: &str, path: &str) -> Option<(f64, Vec<usize>)> {
     if lower.len() != chars.len() {
         return None;
     }
-    let base_start = path.rfind(['/', '\\']).map(|i| path[..=i].chars().count()).unwrap_or(0);
+    let base_start = path
+        .rfind(['/', '\\'])
+        .map(|i| path[..=i].chars().count())
+        .unwrap_or(0);
     let score_from = |from: usize| -> Option<(f64, Vec<usize>)> {
         let mut positions = Vec::with_capacity(q.len());
         let mut at = from;

@@ -14,7 +14,9 @@ use crate::neuro_packs::{PackEntry, PackSummary, TeachResult};
 
 const READ_WINDOW: usize = 3000;
 
-async fn blocking<R: Send + 'static>(f: impl FnOnce() -> Result<R, String> + Send + 'static) -> Result<R, String> {
+async fn blocking<R: Send + 'static>(
+    f: impl FnOnce() -> Result<R, String> + Send + 'static,
+) -> Result<R, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| format!("workspace task failed: {e}"))?
@@ -31,9 +33,15 @@ fn root_of(project: &str) -> Result<PathBuf, String> {
 
 /// `rel` inside `root`, refusing anything that resolves outside it.
 fn resolve_in(root: &Path, rel: &str) -> Result<PathBuf, String> {
-    let candidate = if Path::new(rel).is_absolute() { PathBuf::from(rel) } else { root.join(rel) };
+    let candidate = if Path::new(rel).is_absolute() {
+        PathBuf::from(rel)
+    } else {
+        root.join(rel)
+    };
     let base = root.canonicalize().map_err(|e| e.to_string())?;
-    let full = candidate.canonicalize().map_err(|_| format!("{rel} not found"))?;
+    let full = candidate
+        .canonicalize()
+        .map_err(|_| format!("{rel} not found"))?;
     if !full.starts_with(&base) {
         return Err(format!("{rel} is outside the project"));
     }
@@ -42,22 +50,33 @@ fn resolve_in(root: &Path, rel: &str) -> Result<PathBuf, String> {
 
 fn rel_of(root: &Path, full: &Path) -> String {
     let base = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    full.strip_prefix(&base).unwrap_or(full).to_string_lossy().replace('\\', "/")
+    full.strip_prefix(&base)
+        .unwrap_or(full)
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 #[tauri::command]
 pub async fn neuro_ws_overview(project: String) -> Result<Value, String> {
     blocking(move || {
         // Without a project open: what memory and the training sets hold.
-        let root = if project.trim().is_empty() { None } else { Some(root_of(&project)?) };
-        let (files, symbols) = root.as_ref().map_or((0, 0), |r| with_index(r, |i| (i.file_count(), i.symbol_count())));
+        let root = if project.trim().is_empty() {
+            None
+        } else {
+            Some(root_of(&project)?)
+        };
+        let (files, symbols) = root.as_ref().map_or((0, 0), |r| {
+            with_index(r, |i| (i.file_count(), i.symbol_count()))
+        });
         let stats = with_memory(|m| m.stats());
         let enforced = with_memory(|m| m.all(&["rule".to_string()], None))
             .iter()
             .filter_map(crate::neuro_verify::rule_from_entry)
             .count();
         let packs = crate::neuro_packs::list();
-        let types = root.as_ref().is_some_and(|r| crate::neuro_tsserver::find_tsserver(&r.join("index.ts")).is_some());
+        let types = root
+            .as_ref()
+            .is_some_and(|r| crate::neuro_tsserver::find_tsserver(&r.join("index.ts")).is_some());
         let shown = root.as_ref().map(|r| r.to_string_lossy().into_owned());
         Ok(json!({
             "root": shown,
@@ -75,7 +94,11 @@ pub async fn neuro_ws_overview(project: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn neuro_ws_find_files(project: String, query: String, limit: Option<usize>) -> Result<Vec<Value>, String> {
+pub async fn neuro_ws_find_files(
+    project: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<Value>, String> {
     blocking(move || {
         let root = root_of(&project)?;
         let max = limit.unwrap_or(40).clamp(1, 200);
@@ -105,15 +128,25 @@ pub async fn neuro_ws_outline(project: String, path: String) -> Result<Vec<Value
         let full = resolve_in(&root, &path)?;
         let rel = rel_of(&root, &full);
         let syms = with_index(&root, |i| i.outline_of(&rel)).unwrap_or_else(|| {
-            std::fs::read_to_string(&full).map(|t| crate::neuro_index::outline(&rel, &t)).unwrap_or_default()
+            std::fs::read_to_string(&full)
+                .map(|t| crate::neuro_index::outline(&rel, &t))
+                .unwrap_or_default()
         });
-        Ok(syms.into_iter().map(|s| json!({ "name": s.name, "kind": s.kind, "start": s.start, "end": s.end })).collect())
+        Ok(syms
+            .into_iter()
+            .map(|s| json!({ "name": s.name, "kind": s.kind, "start": s.start, "end": s.end }))
+            .collect())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn neuro_ws_read(project: String, path: String, start: Option<usize>, end: Option<usize>) -> Result<Value, String> {
+pub async fn neuro_ws_read(
+    project: String,
+    path: String,
+    start: Option<usize>,
+    end: Option<usize>,
+) -> Result<Value, String> {
     blocking(move || {
         let root = root_of(&project)?;
         let full = resolve_in(&root, &path)?;
@@ -131,7 +164,11 @@ pub async fn neuro_ws_read(project: String, path: String, start: Option<usize>, 
 /// The semantic stage: the request's parts grounded in this workspace's code by
 /// meaning (the embedding model), for the logic planner.
 #[tauri::command]
-pub async fn neuro_ws_ground(project: String, parts: Vec<String>, limit: Option<usize>) -> Result<crate::neuro_intel::Grounding, String> {
+pub async fn neuro_ws_ground(
+    project: String,
+    parts: Vec<String>,
+    limit: Option<usize>,
+) -> Result<crate::neuro_intel::Grounding, String> {
     let root = root_of(&project)?;
     let limit = limit.unwrap_or(6).clamp(1, 20);
     // A plain thread: the embedding client runs its own runtime.
@@ -145,7 +182,11 @@ pub async fn neuro_ws_ground(project: String, parts: Vec<String>, limit: Option<
 }
 
 #[tauri::command]
-pub async fn neuro_ws_locate(project: String, query: String, limit: Option<usize>) -> Result<Vec<Value>, String> {
+pub async fn neuro_ws_locate(
+    project: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<Value>, String> {
     blocking(move || {
         let root = root_of(&project)?;
         let (hits, _) = with_index(&root, |i| i.locate(&query, limit.unwrap_or(20).clamp(1, 60), &[]));
@@ -158,7 +199,11 @@ pub async fn neuro_ws_locate(project: String, query: String, limit: Option<usize
 }
 
 #[tauri::command]
-pub async fn neuro_ws_graph(project: String, path: Option<String>, name: String) -> Result<Value, String> {
+pub async fn neuro_ws_graph(
+    project: String,
+    path: Option<String>,
+    name: String,
+) -> Result<Value, String> {
     blocking(move || {
         let root = root_of(&project)?;
         let rel = match &path {
@@ -167,7 +212,10 @@ pub async fn neuro_ws_graph(project: String, path: Option<String>, name: String)
         };
         let (callers, callees, defs) = with_index(&root, |i| {
             let callers = i.callers(&name, 60);
-            let callees = rel.as_deref().map(|r| i.callees(r, &name, 40)).unwrap_or_default();
+            let callees = rel
+                .as_deref()
+                .map(|r| i.callees(r, &name, 40))
+                .unwrap_or_default();
             let defs: Vec<Value> = i
                 .definitions(&name)
                 .into_iter()
@@ -194,13 +242,27 @@ pub async fn neuro_ws_check(
 ) -> Result<CheckReport, String> {
     blocking(move || {
         let root = root_of(&project)?;
-        Ok(check_in(&root, &path, code.as_deref(), start.zip(end), constraints.as_deref().unwrap_or(""), types.unwrap_or(false)))
+        Ok(check_in(
+            &root,
+            &path,
+            code.as_deref(),
+            start.zip(end),
+            constraints.as_deref().unwrap_or(""),
+            types.unwrap_or(false),
+        ))
     })
     .await
 }
 
 /// Shared by the workspace and the `neuro_check` MCP tool.
-pub fn check_in(root: &Path, path: &str, code: Option<&str>, replace: Option<(usize, usize)>, constraints: &str, types: bool) -> CheckReport {
+pub fn check_in(
+    root: &Path,
+    path: &str,
+    code: Option<&str>,
+    replace: Option<(usize, usize)>,
+    constraints: &str,
+    types: bool,
+) -> CheckReport {
     let full = resolve_in(root, path).unwrap_or_else(|_| root.join(path));
     let rel = rel_of(root, &full);
     let current = std::fs::read_to_string(&full).unwrap_or_default();
@@ -224,7 +286,10 @@ pub fn check_in(root: &Path, path: &str, code: Option<&str>, replace: Option<(us
 }
 
 #[tauri::command]
-pub async fn neuro_ws_types(project: String, path: String) -> Result<Vec<crate::neuro_checks::TypeDiag>, String> {
+pub async fn neuro_ws_types(
+    project: String,
+    path: String,
+) -> Result<Vec<crate::neuro_checks::TypeDiag>, String> {
     blocking(move || {
         let root = root_of(&project)?;
         let full = resolve_in(&root, &path)?;
@@ -240,7 +305,12 @@ pub async fn neuro_pack_list() -> Result<Vec<PackSummary>, String> {
 
 #[tauri::command]
 pub async fn neuro_pack_entries(name: String) -> Result<Vec<PackEntry>, String> {
-    blocking(move || crate::neuro_packs::load(&name).map(|p| p.entries).ok_or_else(|| format!("no pack named {name}"))).await
+    blocking(move || {
+        crate::neuro_packs::load(&name)
+            .map(|p| p.entries)
+            .ok_or_else(|| format!("no pack named {name}"))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -250,7 +320,9 @@ pub async fn neuro_pack_import(path: String) -> Result<Vec<PackSummary>, String>
 
 /// Documentation and examples straight into training sets (a folder: one set per subfolder), taught.
 #[tauri::command]
-pub async fn neuro_pack_import_docs(path: String) -> Result<Vec<crate::neuro_packs::ImportedSet>, String> {
+pub async fn neuro_pack_import_docs(
+    path: String,
+) -> Result<Vec<crate::neuro_packs::ImportedSet>, String> {
     blocking(move || crate::neuro_packs::import_docs(&path)).await
 }
 

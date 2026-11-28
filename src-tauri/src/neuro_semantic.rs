@@ -10,10 +10,47 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 const STEM_EXCEPTIONS: &[&str] = &[
-    "string", "thing", "during", "nothing", "something", "anything", "everything", "spring", "bring",
-    "ping", "ring", "swing", "sing", "king", "morning", "evening", "ceiling", "wing", "status", "class",
-    "process", "analysis", "axis", "alias", "canvas", "focus", "radius", "bus", "plus", "minus", "bonus",
-    "series", "species", "address", "access", "success", "embed", "speed", "need", "feed", "seed",
+    "string",
+    "thing",
+    "during",
+    "nothing",
+    "something",
+    "anything",
+    "everything",
+    "spring",
+    "bring",
+    "ping",
+    "ring",
+    "swing",
+    "sing",
+    "king",
+    "morning",
+    "evening",
+    "ceiling",
+    "wing",
+    "status",
+    "class",
+    "process",
+    "analysis",
+    "axis",
+    "alias",
+    "canvas",
+    "focus",
+    "radius",
+    "bus",
+    "plus",
+    "minus",
+    "bonus",
+    "series",
+    "species",
+    "address",
+    "access",
+    "success",
+    "embed",
+    "speed",
+    "need",
+    "feed",
+    "seed",
 ];
 
 /// Conservative English/identifier stemmer: plurals, -ing, -ed. Leaves short,
@@ -44,7 +81,10 @@ pub fn stem(term: &str) -> String {
 
 fn undouble(s: &str) -> String {
     let b = s.as_bytes();
-    if b.len() >= 4 && b[b.len() - 1] == b[b.len() - 2] && !matches!(b[b.len() - 1], b'l' | b's' | b'z') {
+    if b.len() >= 4
+        && b[b.len() - 1] == b[b.len() - 2]
+        && !matches!(b[b.len() - 1], b'l' | b's' | b'z')
+    {
         s[..s.len() - 1].to_string()
     } else {
         s.to_string()
@@ -53,11 +93,22 @@ fn undouble(s: &str) -> String {
 
 /// Words that mean the same thing in code and in requests about code.
 const GROUPS: &[&[&str]] = &[
-    &["remove", "delete", "drop", "erase", "clear", "destroy", "unlink"],
+    &[
+        "remove", "delete", "drop", "erase", "clear", "destroy", "unlink",
+    ],
     &["add", "insert", "append", "create", "push", "new"],
     &["fix", "repair", "bug", "broken", "fault", "defect"],
     &["error", "err", "exception", "panic", "failure", "fail"],
-    &["config", "configuration", "setting", "option", "preference", "pref", "cfg", "conf"],
+    &[
+        "config",
+        "configuration",
+        "setting",
+        "option",
+        "preference",
+        "pref",
+        "cfg",
+        "conf",
+    ],
     &["button", "btn"],
     &["message", "msg"],
     &["function", "fn", "func", "method", "handler", "callback"],
@@ -139,7 +190,10 @@ pub fn concepts(terms: &[String]) -> Vec<Concept> {
         if s != *term {
             variants.push(s.clone());
         }
-        let group = thesaurus().get(term).or_else(|| thesaurus().get(&s)).copied();
+        let group = thesaurus()
+            .get(term)
+            .or_else(|| thesaurus().get(&s))
+            .copied();
         if let Some(g) = group {
             for word in GROUPS[g] {
                 for v in [word.to_string(), stem(word)] {
@@ -149,7 +203,10 @@ pub fn concepts(terms: &[String]) -> Vec<Concept> {
                 }
             }
         }
-        out.push(Concept { term: term.clone(), variants });
+        out.push(Concept {
+            term: term.clone(),
+            variants,
+        });
     }
     out
 }

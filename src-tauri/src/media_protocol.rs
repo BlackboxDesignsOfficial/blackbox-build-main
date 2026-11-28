@@ -606,9 +606,7 @@ mod tests {
         let r = catch_unwind(AssertUnwindSafe(|| {
             panic!("handler boom");
         }));
-        let Err(p) = r else {
-            panic!("expected panic");
-        };
+        let p = r.expect_err("expected panic");
         assert!(panic_payload_str(&p).contains("handler boom"));
     }
 }

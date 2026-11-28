@@ -22,18 +22,34 @@ struct EmbedResponse {
 
 /// The Ollama server root (without /v1) when the base URL points at Ollama's default port.
 fn ollama_root(base: &str) -> Option<String> {
-    base.contains(":11434").then(|| base.trim_end_matches('/').trim_end_matches("/v1").trim_end_matches('/').to_string())
+    base.contains(":11434").then(|| {
+        base.trim_end_matches('/')
+            .trim_end_matches("/v1")
+            .trim_end_matches('/')
+            .to_string()
+    })
 }
 
 #[tauri::command]
-pub async fn neuro_embed(base_url: String, api_key: Option<String>, model: String, texts: Vec<String>) -> Result<Vec<Vec<f32>>, String> {
+pub async fn neuro_embed(
+    base_url: String,
+    api_key: Option<String>,
+    model: String,
+    texts: Vec<String>,
+) -> Result<Vec<Vec<f32>>, String> {
     // A local Ollama that is not running is started first.
     let base = base_url.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || ensure_server_at(&base)).await;
     embed_request(base_url, api_key, model, texts, Duration::from_secs(60)).await
 }
 
-async fn embed_request(base_url: String, api_key: Option<String>, model: String, texts: Vec<String>, timeout: Duration) -> Result<Vec<Vec<f32>>, String> {
+async fn embed_request(
+    base_url: String,
+    api_key: Option<String>,
+    model: String,
+    texts: Vec<String>,
+    timeout: Duration,
+) -> Result<Vec<Vec<f32>>, String> {
     if texts.is_empty() {
         return Ok(Vec::new());
     }
@@ -60,7 +76,16 @@ async fn embed_request(base_url: String, api_key: Option<String>, model: String,
                     if let Some(rows) = v.get("embeddings").and_then(|e| e.as_array()) {
                         let out: Vec<Vec<f32>> = rows
                             .iter()
-                            .map(|row| row.as_array().map(|r| r.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default())
+                            .map(|row| {
+                                row.as_array()
+                                    .map(|r| {
+                                        r.iter()
+                                            .filter_map(|x| x.as_f64())
+                                            .map(|x| x as f32)
+                                            .collect()
+                                    })
+                                    .unwrap_or_default()
+                            })
                             .collect();
                         if out.len() == texts.len() && out.iter().all(|r| !r.is_empty()) {
                             return Ok(out);
@@ -70,20 +95,33 @@ async fn embed_request(base_url: String, api_key: Option<String>, model: String,
             }
         }
     }
-    let mut req = client.post(format!("{base}/embeddings")).json(&serde_json::json!({ "model": model.trim(), "input": texts }));
+    let mut req = client
+        .post(format!("{base}/embeddings"))
+        .json(&serde_json::json!({ "model": model.trim(), "input": texts }));
     if let Some(key) = api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
         req = req.bearer_auth(key);
     }
-    let resp = req.send().await.map_err(|e| format!("embedding request failed: {e}"))?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("embedding request failed: {e}"))?;
     let status = resp.status();
     let body = resp.text().await.map_err(|e| e.to_string())?;
     if !status.is_success() {
-        return Err(format!("embedding endpoint returned {status}: {}", body.chars().take(300).collect::<String>()));
+        return Err(format!(
+            "embedding endpoint returned {status}: {}",
+            body.chars().take(300).collect::<String>()
+        ));
     }
-    let mut parsed: EmbedResponse = serde_json::from_str(&body).map_err(|e| format!("unexpected embedding response: {e}"))?;
+    let mut parsed: EmbedResponse =
+        serde_json::from_str(&body).map_err(|e| format!("unexpected embedding response: {e}"))?;
     parsed.data.sort_by_key(|d| d.index);
     if parsed.data.len() != texts.len() {
-        return Err(format!("expected {} embeddings, got {}", texts.len(), parsed.data.len()));
+        return Err(format!(
+            "expected {} embeddings, got {}",
+            texts.len(),
+            parsed.data.len()
+        ));
     }
     Ok(parsed.data.into_iter().map(|d| d.embedding).collect())
 }
@@ -142,7 +180,8 @@ pub async fn coding_embed_sync(
     .unwrap_or(false);
     if changed {
         // The next turn reloads the agent profile with the new memory embedding.
-        mgr.soft_respawn_with_reason(&app, "memory_embed_config").await;
+        mgr.soft_respawn_with_reason(&app, "memory_embed_config")
+            .await;
     }
     tauri::async_runtime::spawn_blocking(move || {
         let key = api_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
@@ -177,13 +216,19 @@ fn sync_cli_memory_embedding(base_url: &str, model: &str, key: Option<&str>) -> 
     if model.is_empty() || base_url.is_empty() {
         return false;
     }
-    let Ok(now) = crate::agent_memory_embed::load_memory_embed_config() else { return false };
+    let Ok(now) = crate::agent_memory_embed::load_memory_embed_config() else {
+        return false;
+    };
     if !now.writable {
         return false;
     }
     let base = base_url.trim_end_matches('/');
     let same = now.embedding_model.as_deref() == Some(model)
-        && now.embedding_base_url.as_deref().map(|b| b.trim_end_matches('/')) == Some(base)
+        && now
+            .embedding_base_url
+            .as_deref()
+            .map(|b| b.trim_end_matches('/'))
+            == Some(base)
         && now.embedding_provider.as_deref() == Some("api")
         && now.has_embedding_api_key == key.is_some();
     if same {
@@ -201,18 +246,35 @@ fn sync_cli_memory_embedding(base_url: &str, model: &str, key: Option<&str>) -> 
 }
 
 /// Blocking embeddings for code outside the async runtime (the MCP server).
-pub fn embed_blocking(cfg: &CodingEmbedConfig, texts: Vec<String>) -> Result<Vec<Vec<f32>>, String> {
+pub fn embed_blocking(
+    cfg: &CodingEmbedConfig,
+    texts: Vec<String>,
+) -> Result<Vec<Vec<f32>>, String> {
     embed_within(cfg, texts, Duration::from_secs(60))
 }
 
 /// Blocking embeddings with a time limit per request (a plain thread, not the async runtime).
-pub fn embed_within(cfg: &CodingEmbedConfig, texts: Vec<String>, timeout: Duration) -> Result<Vec<Vec<f32>>, String> {
-    let key = if cfg.has_key { crate::secrets::coding_embed_key_get() } else { None };
+pub fn embed_within(
+    cfg: &CodingEmbedConfig,
+    texts: Vec<String>,
+    timeout: Duration,
+) -> Result<Vec<Vec<f32>>, String> {
+    let key = if cfg.has_key {
+        crate::secrets::coding_embed_key_get()
+    } else {
+        None
+    };
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| format!("embedding runtime: {e}"))?;
-    rt.block_on(embed_request(cfg.base_url.clone(), key, cfg.model.clone(), texts, timeout))
+    rt.block_on(embed_request(
+        cfg.base_url.clone(),
+        key,
+        cfg.model.clone(),
+        texts,
+        timeout,
+    ))
 }
 
 /* ------------------------------------------------------------------ */
@@ -227,14 +289,27 @@ fn local_ollama(base: &str) -> Option<(String, u16)> {
     let port: u16 = port.parse().ok()?;
     let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
     let local = matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1" | "0.0.0.0");
-    (local && port == 11434).then(|| (if host == "localhost" || host == "0.0.0.0" { "127.0.0.1".to_string() } else { host }, port))
+    (local && port == 11434).then(|| {
+        (
+            if host == "localhost" || host == "0.0.0.0" {
+                "127.0.0.1".to_string()
+            } else {
+                host
+            },
+            port,
+        )
+    })
 }
 
 fn reachable(host: &str, port: u16) -> bool {
     use std::net::{TcpStream, ToSocketAddrs};
     (host, port)
         .to_socket_addrs()
-        .map(|addrs| addrs.into_iter().any(|a| TcpStream::connect_timeout(&a, Duration::from_millis(300)).is_ok()))
+        .map(|addrs| {
+            addrs
+                .into_iter()
+                .any(|a| TcpStream::connect_timeout(&a, Duration::from_millis(300)).is_ok())
+        })
         .unwrap_or(false)
 }
 
@@ -251,24 +326,42 @@ fn wait_for(host: &str, port: u16, limit: Duration) -> bool {
 
 /// The Ollama executable: on PATH, else where its installer puts it.
 fn ollama_exe() -> Option<std::path::PathBuf> {
-    let name = if cfg!(windows) { "ollama.exe" } else { "ollama" };
+    let name = if cfg!(windows) {
+        "ollama.exe"
+    } else {
+        "ollama"
+    };
     if let Some(path) = std::env::var_os("PATH") {
-        if let Some(found) = std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()) {
+        if let Some(found) = std::env::split_paths(&path)
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+        {
             return Some(found);
         }
     }
     let mut known: Vec<std::path::PathBuf> = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        known.push(std::path::PathBuf::from(local).join("Programs").join("Ollama").join("ollama.exe"));
+        known.push(
+            std::path::PathBuf::from(local)
+                .join("Programs")
+                .join("Ollama")
+                .join("ollama.exe"),
+        );
     }
-    for p in ["/usr/local/bin/ollama", "/opt/homebrew/bin/ollama", "/usr/bin/ollama", "/Applications/Ollama.app/Contents/Resources/ollama"] {
+    for p in [
+        "/usr/local/bin/ollama",
+        "/opt/homebrew/bin/ollama",
+        "/usr/bin/ollama",
+        "/Applications/Ollama.app/Contents/Resources/ollama",
+    ] {
         known.push(std::path::PathBuf::from(p));
     }
     known.into_iter().find(|p| p.is_file())
 }
 
 /// When the app last tried to start the server, and whether it started.
-static OLLAMA_START: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+static OLLAMA_START: std::sync::Mutex<Option<(std::time::Instant, bool)>> =
+    std::sync::Mutex::new(None);
 
 /// The semantic stage needs the embedding server. When the Embed model points at
 /// a local Ollama that is not running, start it (hidden, `ollama serve`) and wait
@@ -281,7 +374,9 @@ pub fn ensure_server(cfg: &CodingEmbedConfig) -> bool {
 }
 
 pub fn ensure_server_at(base_url: &str) -> bool {
-    let Some((host, port)) = local_ollama(base_url) else { return true };
+    let Some((host, port)) = local_ollama(base_url) else {
+        return true;
+    };
     if reachable(&host, port) {
         return true;
     }
@@ -347,7 +442,8 @@ fn background_marker() -> std::path::PathBuf {
 }
 
 fn in_background() -> bool {
-    BACKGROUND.load(Ordering::SeqCst) || (std::env::args().any(|a| a == "--neuro-mcp") && background_marker().exists())
+    BACKGROUND.load(Ordering::SeqCst)
+        || (std::env::args().any(|a| a == "--neuro-mcp") && background_marker().exists())
 }
 
 fn keep_alive() -> &'static str {
@@ -392,15 +488,30 @@ pub fn release_on_exit() {
 /// Unload the configured model from the server on this computer that runs it.
 /// Call from a plain thread: the request runs its own runtime.
 fn release_model(limit: Duration) -> bool {
-    let Some(cfg) = active_config() else { return false };
+    let Some(cfg) = active_config() else {
+        return false;
+    };
     let base = cfg.base_url.trim().trim_end_matches('/').to_string();
     let model = cfg.model.trim().to_string();
     if model.is_empty() || !on_this_computer(&base) {
         return false;
     }
-    let key = if cfg.has_key { crate::secrets::coding_embed_key_get() } else { None };
-    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return false };
-    let freed = rt.block_on(async { tokio::time::timeout(limit, unload(&base, &model, key.as_deref())).await.unwrap_or(false) });
+    let key = if cfg.has_key {
+        crate::secrets::coding_embed_key_get()
+    } else {
+        None
+    };
+    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return false;
+    };
+    let freed = rt.block_on(async {
+        tokio::time::timeout(limit, unload(&base, &model, key.as_deref()))
+            .await
+            .unwrap_or(false)
+    });
     if freed {
         tracing::info!(target: "blackbox_build::neuro_embed", model = %model, "unloaded the Embed model");
     }
@@ -409,14 +520,28 @@ fn release_model(limit: Duration) -> bool {
 
 /// A server on this computer (a remote endpoint holds nothing here).
 fn on_this_computer(base: &str) -> bool {
-    let rest = base.trim().split_once("://").map(|(_, r)| r).unwrap_or(base);
+    let rest = base
+        .trim()
+        .split_once("://")
+        .map(|(_, r)| r)
+        .unwrap_or(base);
     let hostport = rest.split('/').next().unwrap_or("");
     let host = if hostport.starts_with('[') {
-        hostport.split(']').next().unwrap_or("").trim_start_matches('[')
+        hostport
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
     } else {
-        hostport.rsplit_once(':').map(|(h, _)| h).unwrap_or(hostport)
+        hostport
+            .rsplit_once(':')
+            .map(|(h, _)| h)
+            .unwrap_or(hostport)
     };
-    matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "::1" | "0.0.0.0")
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"
+    )
 }
 
 /// Ollama: a request with `keep_alive: 0` and no prompt unloads the model (what
@@ -424,7 +549,13 @@ fn on_this_computer(base: &str) -> bool {
 /// (0.4+): unload each loaded instance of the model through its REST API. Other
 /// servers have no unload, and nothing is sent to them.
 async fn unload(base: &str, model: &str, key: Option<&str>) -> bool {
-    let Ok(client) = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(3)).build() else { return false };
+    let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(3))
+        .build()
+    else {
+        return false;
+    };
     if let Some(root) = ollama_root(base) {
         return client
             .post(format!("{root}/api/generate"))
@@ -433,16 +564,26 @@ async fn unload(base: &str, model: &str, key: Option<&str>) -> bool {
             .await
             .is_ok_and(|r| r.status().is_success());
     }
-    let root = base.trim_end_matches('/').trim_end_matches("/v1").trim_end_matches('/');
+    let root = base
+        .trim_end_matches('/')
+        .trim_end_matches("/v1")
+        .trim_end_matches('/');
     let authed = |req: reqwest::RequestBuilder| match key {
         Some(k) if !k.trim().is_empty() => req.bearer_auth(k.trim()),
         _ => req,
     };
-    let Ok(resp) = authed(client.get(format!("{root}/api/v1/models"))).send().await else { return false };
+    let Ok(resp) = authed(client.get(format!("{root}/api/v1/models")))
+        .send()
+        .await
+    else {
+        return false;
+    };
     if !resp.status().is_success() {
         return false;
     }
-    let Ok(list) = resp.json::<serde_json::Value>().await else { return false };
+    let Ok(list) = resp.json::<serde_json::Value>().await else {
+        return false;
+    };
     let mut freed = false;
     for id in lmstudio_instances(&list, model) {
         let sent = authed(client.post(format!("{root}/api/v1/models/unload")))
@@ -458,8 +599,17 @@ async fn unload(base: &str, model: &str, key: Option<&str>) -> bool {
 fn lmstudio_instances(list: &serde_json::Value, model: &str) -> Vec<String> {
     let want = model.trim().to_ascii_lowercase();
     let mut ids = Vec::new();
-    for m in list.get("models").and_then(|v| v.as_array()).into_iter().flatten() {
-        let key = m.get("key").and_then(|k| k.as_str()).unwrap_or("").to_ascii_lowercase();
+    for m in list
+        .get("models")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let key = m
+            .get("key")
+            .and_then(|k| k.as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let loaded: Vec<String> = m
             .get("loaded_instances")
             .and_then(|v| v.as_array())
@@ -470,7 +620,10 @@ fn lmstudio_instances(list: &serde_json::Value, model: &str) -> Vec<String> {
         let named = key == want
             || loaded.iter().any(|id| {
                 let id = id.to_ascii_lowercase();
-                id == want || id.strip_prefix(want.as_str()).is_some_and(|rest| rest.starts_with(':'))
+                id == want
+                    || id
+                        .strip_prefix(want.as_str())
+                        .is_some_and(|rest| rest.starts_with(':'))
             });
         if named {
             ids.extend(loaded);
@@ -481,7 +634,13 @@ fn lmstudio_instances(list: &serde_json::Value, model: &str) -> Vec<String> {
 
 /// Stop the `ollama serve` this app started, with the model runners under it.
 fn stop_started_server() {
-    let Some(mut child) = STARTED_SERVER.lock().unwrap_or_else(|p| p.into_inner()).take() else { return };
+    let Some(mut child) = STARTED_SERVER
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .take()
+    else {
+        return;
+    };
     if matches!(child.try_wait(), Ok(Some(_))) {
         return;
     }
@@ -516,12 +675,19 @@ static PRIORITY_UNTIL: AtomicU64 = AtomicU64::new(0);
 const PRIORITY_MAX: Duration = Duration::from_secs(30);
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// A send is being packed: background fills hold their next batch for up to `ms` (0 ends it).
 pub fn set_priority(ms: u64) {
-    let until = if ms == 0 { 0 } else { now_ms() + ms.min(PRIORITY_MAX.as_millis() as u64) };
+    let until = if ms == 0 {
+        0
+    } else {
+        now_ms() + ms.min(PRIORITY_MAX.as_millis() as u64)
+    };
     PRIORITY_UNTIL.store(until, Ordering::SeqCst);
 }
 
@@ -554,15 +720,39 @@ pub struct EmbedReady {
 /// Start a local Ollama when it is down, load the model and wait for it to answer. Blocking.
 fn ready_within(limit: Duration) -> EmbedReady {
     let started = Instant::now();
-    let Some(cfg) = active_config() else { return EmbedReady { on: false, ready: false, ms: 0, error: None } };
+    let Some(cfg) = active_config() else {
+        return EmbedReady {
+            on: false,
+            ready: false,
+            ms: 0,
+            error: None,
+        };
+    };
     ensure_server(&cfg);
-    let left = limit.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
+    let left = limit
+        .saturating_sub(started.elapsed())
+        .max(Duration::from_secs(1));
     let result = embed_within(&cfg, vec!["ready".into()], left);
     let ms = started.elapsed().as_millis() as u64;
     match result {
-        Ok(v) if v.first().is_some_and(|x| !x.is_empty()) => EmbedReady { on: true, ready: true, ms, error: None },
-        Ok(_) => EmbedReady { on: true, ready: false, ms, error: Some("the embedding model returned nothing".into()) },
-        Err(e) => EmbedReady { on: true, ready: false, ms, error: Some(e) },
+        Ok(v) if v.first().is_some_and(|x| !x.is_empty()) => EmbedReady {
+            on: true,
+            ready: true,
+            ms,
+            error: None,
+        },
+        Ok(_) => EmbedReady {
+            on: true,
+            ready: false,
+            ms,
+            error: Some("the embedding model returned nothing".into()),
+        },
+        Err(e) => EmbedReady {
+            on: true,
+            ready: false,
+            ms,
+            error: Some(e),
+        },
     }
 }
 
@@ -571,9 +761,17 @@ fn ready_within(limit: Duration) -> EmbedReady {
 /// is the Coding Agent's periodic refresh: skipped while the app is in the tray,
 /// so a closed window never keeps the model loaded.
 #[tauri::command]
-pub async fn coding_embed_ready(timeout_ms: Option<u64>, keep_warm: Option<bool>) -> Result<EmbedReady, String> {
+pub async fn coding_embed_ready(
+    timeout_ms: Option<u64>,
+    keep_warm: Option<bool>,
+) -> Result<EmbedReady, String> {
     if keep_warm == Some(true) && in_background() {
-        return Ok(EmbedReady { on: active_config().is_some(), ready: false, ms: 0, error: None });
+        return Ok(EmbedReady {
+            on: active_config().is_some(),
+            ready: false,
+            ms: 0,
+            error: None,
+        });
     }
     let limit = Duration::from_millis(timeout_ms.unwrap_or(90_000).clamp(1_000, 180_000));
     tauri::async_runtime::spawn_blocking(move || {
@@ -590,7 +788,9 @@ pub async fn coding_embed_ready(timeout_ms: Option<u64>, keep_warm: Option<bool>
 #[tauri::command]
 pub async fn coding_embed_reachable() -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(|| match active_config() {
-        Some(cfg) => local_ollama(&cfg.base_url).map(|(h, p)| reachable(&h, p)).unwrap_or(true),
+        Some(cfg) => local_ollama(&cfg.base_url)
+            .map(|(h, p)| reachable(&h, p))
+            .unwrap_or(true),
         None => false,
     })
     .await
@@ -632,7 +832,10 @@ mod tests {
         ]});
         assert_eq!(
             lmstudio_instances(&list, "Text-Embedding-Nomic-Embed-Text-v1.5"),
-            vec!["text-embedding-nomic-embed-text-v1.5".to_string(), "text-embedding-nomic-embed-text-v1.5:2".to_string()]
+            vec![
+                "text-embedding-nomic-embed-text-v1.5".to_string(),
+                "text-embedding-nomic-embed-text-v1.5:2".to_string()
+            ]
         );
         assert!(lmstudio_instances(&list, "other-embed").is_empty());
         assert!(lmstudio_instances(&serde_json::json!({ "data": [] }), "x").is_empty());
@@ -648,8 +851,14 @@ mod tests {
 
     #[test]
     fn only_a_local_ollama_is_started() {
-        assert_eq!(local_ollama("http://localhost:11434/v1"), Some(("127.0.0.1".into(), 11434)));
-        assert_eq!(local_ollama("http://127.0.0.1:11434"), Some(("127.0.0.1".into(), 11434)));
+        assert_eq!(
+            local_ollama("http://localhost:11434/v1"),
+            Some(("127.0.0.1".into(), 11434))
+        );
+        assert_eq!(
+            local_ollama("http://127.0.0.1:11434"),
+            Some(("127.0.0.1".into(), 11434))
+        );
         assert_eq!(local_ollama("http://localhost:1234/v1"), None);
         assert_eq!(local_ollama("https://api.openai.com/v1"), None);
         assert_eq!(local_ollama("http://192.168.1.5:11434/v1"), None);

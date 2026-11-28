@@ -13,8 +13,8 @@ const K1: f64 = 1.2;
 const B: f64 = 0.75;
 
 const STOPWORDS: &[&str] = &[
-    "the", "and", "for", "that", "this", "with", "from", "not", "are", "was", "you", "your",
-    "but", "has", "have", "had", "his", "her", "its", "they", "them", "then", "than", "were",
+    "the", "and", "for", "that", "this", "with", "from", "not", "are", "was", "you", "your", "but",
+    "has", "have", "had", "his", "her", "its", "they", "them", "then", "than", "were",
 ];
 
 fn is_stop(word: &str) -> bool {
@@ -62,7 +62,12 @@ pub fn split_identifier(raw: &str) -> Vec<String> {
                 if i == start + 1 && i < chars.len() && chars[i].is_ascii_lowercase() {
                     i = start;
                 } else {
-                    parts.push(chars[start..i].iter().collect::<String>().to_ascii_lowercase());
+                    parts.push(
+                        chars[start..i]
+                            .iter()
+                            .collect::<String>()
+                            .to_ascii_lowercase(),
+                    );
                     continue;
                 }
             }
@@ -77,7 +82,12 @@ pub fn split_identifier(raw: &str) -> Vec<String> {
                 i += 1;
                 continue;
             }
-            parts.push(chars[start..i].iter().collect::<String>().to_ascii_lowercase());
+            parts.push(
+                chars[start..i]
+                    .iter()
+                    .collect::<String>()
+                    .to_ascii_lowercase(),
+            );
         }
     }
     parts
@@ -253,11 +263,7 @@ impl Bm25Index {
     }
 
     fn idf(&self, term: &str) -> f64 {
-        let df = self
-            .postings
-            .get(term)
-            .map(|p| p.len())
-            .unwrap_or(0) as f64;
+        let df = self.postings.get(term).map(|p| p.len()).unwrap_or(0) as f64;
         let n = self.docs.len() as f64;
         (1.0 + (n - df + 0.5) / (df + 0.5)).ln()
     }
@@ -312,8 +318,8 @@ impl Bm25Index {
                     continue;
                 };
                 let tf = f64::from(*tf);
-                let norm = tf * (K1 + 1.0)
-                    / (tf + K1 * (1.0 - B + B * f64::from(doc.length) / avgdl));
+                let norm =
+                    tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * f64::from(doc.length) / avgdl));
                 *scores.entry(*id).or_insert(0.0) += idf * norm * qf;
             }
         }
@@ -436,7 +442,11 @@ mod tests {
             "src/TextEditor.tsx",
             "text editor"
         ));
-        assert!(!covers_identifiers("Button.tsx", "src/Button.tsx", "text editor"));
+        assert!(!covers_identifiers(
+            "Button.tsx",
+            "src/Button.tsx",
+            "text editor"
+        ));
     }
 
     #[test]

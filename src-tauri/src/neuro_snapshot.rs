@@ -41,7 +41,13 @@ fn serve_one(mut stream: TcpStream, root: &Path) {
     let mut buf = [0u8; 8192];
     let n = stream.read(&mut buf).unwrap_or(0);
     let req = String::from_utf8_lossy(&buf[..n]);
-    let target = req.split_whitespace().nth(1).unwrap_or("/").split(['?', '#']).next().unwrap_or("/");
+    let target = req
+        .split_whitespace()
+        .nth(1)
+        .unwrap_or("/")
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("/");
     let mut path = root.to_path_buf();
     let mut depth = 0usize;
     let mut ok = true;
@@ -98,22 +104,50 @@ fn fail(text: String) -> Value {
 
 /// The MCP tool result: the page as an image, plus where the PNG was saved.
 pub fn call(args: &Value, cwd: Option<&Path>) -> Value {
-    let Some(root) = cwd.map(Path::to_path_buf) else { return fail("no workspace folder".into()) };
-    let rel = args.get("path").and_then(Value::as_str).unwrap_or("index.html").trim().trim_start_matches(['/', '\\']).to_string();
+    let Some(root) = cwd.map(Path::to_path_buf) else {
+        return fail("no workspace folder".into());
+    };
+    let rel = args
+        .get("path")
+        .and_then(Value::as_str)
+        .unwrap_or("index.html")
+        .trim()
+        .trim_start_matches(['/', '\\'])
+        .to_string();
     let file = root.join(&rel);
     if !file.is_file() {
         return fail(format!("{rel} was not found in the workspace"));
     }
-    let width = args.get("width").and_then(Value::as_u64).unwrap_or(1280).clamp(200, 3840);
-    let height = args.get("height").and_then(Value::as_u64).unwrap_or(800).clamp(200, 4000);
-    let Some(exe) = browser() else { return fail("no Chromium browser found (Microsoft Edge or Chrome); set BLACKBOX_BROWSER".into()) };
+    let width = args
+        .get("width")
+        .and_then(Value::as_u64)
+        .unwrap_or(1280)
+        .clamp(200, 3840);
+    let height = args
+        .get("height")
+        .and_then(Value::as_u64)
+        .unwrap_or(800)
+        .clamp(200, 4000);
+    let Some(exe) = browser() else {
+        return fail(
+            "no Chromium browser found (Microsoft Edge or Chrome); set BLACKBOX_BROWSER".into(),
+        );
+    };
     let stop = Arc::new(AtomicBool::new(false));
     let port = match serve(root.clone(), stop.clone()) {
         Ok(p) => p,
         Err(e) => return fail(format!("could not start the preview server: {e}")),
     };
-    let url_path = rel.replace('\\', "/").split('/').map(|s| s.replace(' ', "%20")).collect::<Vec<_>>().join("/");
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let url_path = rel
+        .replace('\\', "/")
+        .split('/')
+        .map(|s| s.replace(' ', "%20"))
+        .collect::<Vec<_>>()
+        .join("/");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let out = std::env::temp_dir().join(format!("blackbox-snapshot-{stamp}.png"));
     let profile = std::env::temp_dir().join(format!("blackbox-snapshot-profile-{stamp}"));
     let mut cmd = std::process::Command::new(&exe);

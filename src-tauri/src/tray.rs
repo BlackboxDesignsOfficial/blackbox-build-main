@@ -231,8 +231,6 @@ pub fn hide_to_tray_accessory(app: &AppHandle) {
 fn hide_to_tray_inner(app: &AppHandle, hide_dock: bool) {
     #[cfg(not(target_os = "macos"))]
     let _ = hide_dock;
-    // Closed to the tray: the Embed model does not stay in memory behind it.
-    crate::neuro_embed::set_background(true);
     // Persist geometry before hide so force-kill while tray-resident still restores
     // the last size/position on next launch (plugin also saves on process Exit;
     // resize is additionally debounced to disk from lib.rs window events).
@@ -271,6 +269,8 @@ fn hide_to_tray_inner(app: &AppHandle, hide_dock: bool) {
             let _ = app.set_dock_visibility(true);
         }
     }
+    // Closed to the tray: the Embed model does not stay in memory behind it.
+    crate::neuro_embed::set_background(true);
 }
 
 /// Show and focus the main workbench window (tray Open / dock reopen / after hide-to-tray).

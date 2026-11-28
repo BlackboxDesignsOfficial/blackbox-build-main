@@ -155,10 +155,18 @@ fn read_pack(path: &Path) -> Option<Pack> {
 fn summary(pack: &Pack, builtin: bool, file: Option<&Path>) -> PackSummary {
     PackSummary {
         name: pack.name.clone(),
-        title: if pack.title.is_empty() { pack.name.clone() } else { pack.title.clone() },
+        title: if pack.title.is_empty() {
+            pack.name.clone()
+        } else {
+            pack.title.clone()
+        },
         source: pack.source.clone(),
         entries: pack.entries.len(),
-        enforced: pack.entries.iter().filter(|e| e.metadata.get("pattern").and_then(|v| v.as_str()).is_some()).count(),
+        enforced: pack
+            .entries
+            .iter()
+            .filter(|e| e.metadata.get("pattern").and_then(|v| v.as_str()).is_some())
+            .count(),
         builtin,
         file: file.map(|f| f.to_string_lossy().into_owned()),
     }
@@ -167,7 +175,11 @@ fn summary(pack: &Pack, builtin: bool, file: Option<&Path>) -> PackSummary {
 pub fn list() -> Vec<PackSummary> {
     let mut out = vec![summary(&core_pack(), true, None)];
     if let Ok(entries) = std::fs::read_dir(packs_dir()) {
-        let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        let mut files: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
         files.sort();
         for f in files {
             if let Some(pack) = read_pack(&f) {
@@ -179,7 +191,9 @@ pub fn list() -> Vec<PackSummary> {
 }
 
 pub fn load(name: &str) -> Option<Pack> {
-    locate(name).map(|(pack, _)| pack).or_else(|| (name == "core").then(core_pack))
+    locate(name)
+        .map(|(pack, _)| pack)
+        .or_else(|| (name == "core").then(core_pack))
 }
 
 /// The on-disk set for `name`, never the built-in core lessons.
@@ -194,24 +208,35 @@ fn locate(name: &str) -> Option<(Pack, PathBuf)> {
             return Some((pack, direct));
         }
     }
-    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find_map(|path| {
-        if path.extension().is_some_and(|x| x == "json") {
-            read_pack(&path).filter(|pack| pack.name == name && pack.name != "core").map(|pack| (pack, path))
-        } else {
-            None
-        }
-    })
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find_map(|path| {
+            if path.extension().is_some_and(|x| x == "json") {
+                read_pack(&path)
+                    .filter(|pack| pack.name == name && pack.name != "core")
+                    .map(|pack| (pack, path))
+            } else {
+                None
+            }
+        })
 }
 
 /// Delete a taught training set: its file, the lessons it wrote, and its profile.
 /// The built-in core set has no file and cannot be removed.
 pub fn remove(name: &str) -> Result<RemovedSet, String> {
-    let (pack, file) = locate(name).ok_or_else(|| format!("no training set named {}", name.trim()))?;
+    let (pack, file) =
+        locate(name).ok_or_else(|| format!("no training set named {}", name.trim()))?;
     let forgotten = with_memory(|m| m.forget_pack(&pack.name))?;
     std::fs::remove_file(&file).map_err(|e| format!("remove training set: {e}"))?;
     crate::neuro_profile::forget(&format!("pack:{}", pack.name));
     Ok(RemovedSet {
-        title: if pack.title.is_empty() { pack.name.clone() } else { pack.title.clone() },
+        title: if pack.title.is_empty() {
+            pack.name.clone()
+        } else {
+            pack.title.clone()
+        },
         pack: pack.name,
         forgotten,
     })
@@ -235,7 +260,9 @@ pub fn import(path: &str) -> Result<Vec<PackSummary>, String> {
     } else if p.is_dir() {
         let mut stack = vec![(p.clone(), 0usize)];
         while let Some((dir, depth)) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for e in entries.flatten() {
                 let path = e.path();
                 let name = e.file_name().to_string_lossy().into_owned();
@@ -243,7 +270,12 @@ pub fn import(path: &str) -> Result<Vec<PackSummary>, String> {
                     if depth < 6 && !name.starts_with('.') && name != "node_modules" {
                         stack.push((path, depth + 1));
                     }
-                } else if name.ends_with(".json") && !matches!(name.as_str(), "package.json" | "package-lock.json" | "tsconfig.json") {
+                } else if name.ends_with(".json")
+                    && !matches!(
+                        name.as_str(),
+                        "package.json" | "package-lock.json" | "tsconfig.json"
+                    )
+                {
                     files.push(path);
                 }
             }
@@ -259,13 +291,19 @@ pub fn import(path: &str) -> Result<Vec<PackSummary>, String> {
         }
     }
     if out.is_empty() {
-        return Err("no training sets found (a training set is a JSON object with an \"entries\" array)".into());
+        return Err(
+            "no training sets found (a training set is a JSON object with an \"entries\" array)"
+                .into(),
+        );
     }
     Ok(out)
 }
 
 fn clean(line: &str) -> String {
-    let no_box: String = line.chars().filter(|c| (*c as u32) < 0x2500 || (*c as u32) > 0x259f).collect();
+    let no_box: String = line
+        .chars()
+        .filter(|c| (*c as u32) < 0x2500 || (*c as u32) > 0x259f)
+        .collect();
     no_box
         .trim()
         .trim_start_matches(['-', '*', '•', '>', '#'])
@@ -277,7 +315,10 @@ fn clean(line: &str) -> String {
 /// File glob for a pack's scope ("html", "text.html.basic", "css", "cleo" ...).
 fn files_for_scope(scope: &str) -> Option<&'static str> {
     let s = scope.to_lowercase();
-    let has = |w: &str| s.split(|c: char| !c.is_ascii_alphanumeric()).any(|p| p == w);
+    let has = |w: &str| {
+        s.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|p| p == w)
+    };
     if has("html") || has("htm") || has("markup") {
         Some("*.{html,htm,xhtml}")
     } else if has("css") || has("scss") || has("less") || has("style") || has("styles") {
@@ -309,7 +350,11 @@ fn scope_rule_files(meta: &mut serde_json::Map<String, serde_json::Value>) {
     }
     let scope = match meta.get("scope").or_else(|| meta.get("scopes")) {
         Some(serde_json::Value::String(s)) => s.clone(),
-        Some(serde_json::Value::Array(a)) => a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(" "),
+        Some(serde_json::Value::Array(a)) => a
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
         _ => String::new(),
     };
     match files_for_scope(&scope) {
@@ -319,7 +364,10 @@ fn scope_rule_files(meta: &mut serde_json::Map<String, serde_json::Value>) {
         None => {
             meta.remove("pattern");
             meta.remove("polarity");
-            meta.insert("unenforced".into(), serde_json::Value::String("no file scope".into()));
+            meta.insert(
+                "unenforced".into(),
+                serde_json::Value::String("no file scope".into()),
+            );
         }
     }
 }
@@ -347,7 +395,13 @@ fn teach_pack(pack: &Pack) -> Result<TeachResult, String> {
             tags.push(pack.name.clone());
             let mut metadata = e.metadata.clone();
             scope_rule_files(&mut metadata);
-            PackItem { kind: e.kind.clone(), content: e.content.clone(), tags, metadata, knowledge_id: e.id.clone() }
+            PackItem {
+                kind: e.kind.clone(),
+                content: e.content.clone(),
+                tags,
+                metadata,
+                knowledge_id: e.id.clone(),
+            }
         })
         .collect();
     let taught = with_memory(|m| m.replace_pack(&pack.name, items))?;
@@ -377,7 +431,15 @@ fn skip_dir(name: &str) -> bool {
     name.starts_with('.')
         || matches!(
             name.to_ascii_lowercase().as_str(),
-            "node_modules" | "dist" | "build" | "target" | "out" | "bin" | "obj" | "__pycache__" | "venv"
+            "node_modules"
+                | "dist"
+                | "build"
+                | "target"
+                | "out"
+                | "bin"
+                | "obj"
+                | "__pycache__"
+                | "venv"
         )
 }
 
@@ -386,7 +448,12 @@ fn skip_file(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     if matches!(
         lower.as_str(),
-        "package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "cargo.lock" | "thumbs.db" | "desktop.ini"
+        "package-lock.json"
+            | "pnpm-lock.yaml"
+            | "yarn.lock"
+            | "cargo.lock"
+            | "thumbs.db"
+            | "desktop.ini"
     ) || lower.ends_with(".min.js")
         || lower.ends_with(".min.css")
     {
@@ -395,12 +462,81 @@ fn skip_file(name: &str) -> bool {
     let ext = lower.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
     matches!(
         ext,
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "ico" | "icns" | "webp" | "avif" | "tif" | "tiff" | "psd" | "xcf" | "kra"
-            | "mp3" | "wav" | "ogg" | "flac" | "m4a" | "aac" | "mp4" | "m4v" | "mkv" | "avi" | "mov" | "webm"
-            | "zip" | "7z" | "rar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "tar" | "exe" | "dll" | "so" | "dylib"
-            | "bin" | "dat" | "iso" | "img" | "msi" | "cab" | "pdb" | "obj" | "o" | "a" | "lib" | "class" | "jar"
-            | "pyc" | "pyo" | "wasm" | "ttf" | "otf" | "woff" | "woff2" | "eot" | "pdf" | "doc" | "docx" | "xls"
-            | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "epub" | "db" | "sqlite" | "sqlite3" | "map"
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "gif"
+            | "bmp"
+            | "ico"
+            | "icns"
+            | "webp"
+            | "avif"
+            | "tif"
+            | "tiff"
+            | "psd"
+            | "xcf"
+            | "kra"
+            | "mp3"
+            | "wav"
+            | "ogg"
+            | "flac"
+            | "m4a"
+            | "aac"
+            | "mp4"
+            | "m4v"
+            | "mkv"
+            | "avi"
+            | "mov"
+            | "webm"
+            | "zip"
+            | "7z"
+            | "rar"
+            | "gz"
+            | "tgz"
+            | "bz2"
+            | "xz"
+            | "zst"
+            | "tar"
+            | "exe"
+            | "dll"
+            | "so"
+            | "dylib"
+            | "bin"
+            | "dat"
+            | "iso"
+            | "img"
+            | "msi"
+            | "cab"
+            | "pdb"
+            | "obj"
+            | "o"
+            | "a"
+            | "lib"
+            | "class"
+            | "jar"
+            | "pyc"
+            | "pyo"
+            | "wasm"
+            | "ttf"
+            | "otf"
+            | "woff"
+            | "woff2"
+            | "eot"
+            | "pdf"
+            | "doc"
+            | "docx"
+            | "xls"
+            | "xlsx"
+            | "ppt"
+            | "pptx"
+            | "odt"
+            | "ods"
+            | "odp"
+            | "epub"
+            | "db"
+            | "sqlite"
+            | "sqlite3"
+            | "map"
     )
 }
 
@@ -412,9 +548,13 @@ enum TextKind {
 }
 
 fn text_kind(rel: &str) -> TextKind {
-    let ext = rel.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = rel
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
-        "md" | "markdown" | "mdx" | "txt" | "text" | "rst" | "adoc" | "asciidoc" | "org" | "wiki" => TextKind::Prose,
+        "md" | "markdown" | "mdx" | "txt" | "text" | "rst" | "adoc" | "asciidoc" | "org"
+        | "wiki" => TextKind::Prose,
         "html" | "htm" | "xhtml" => TextKind::Html,
         _ => TextKind::Code,
     }
@@ -426,13 +566,19 @@ fn domain_files(dir: &Path, depth_limit: usize) -> (Vec<(PathBuf, String)>, usiz
     let mut skipped = 0usize;
     let mut stack = vec![(dir.to_path_buf(), String::new(), 0usize)];
     while let Some((at, rel, depth)) = stack.pop() {
-        let Ok(read) = std::fs::read_dir(&at) else { continue };
+        let Ok(read) = std::fs::read_dir(&at) else {
+            continue;
+        };
         let mut items: Vec<_> = read.flatten().collect();
         items.sort_by_key(|e| e.file_name());
         for e in items {
             let name = e.file_name().to_string_lossy().into_owned();
             let path = e.path();
-            let r = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+            let r = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
             let Ok(meta) = e.metadata() else { continue };
             if meta.is_dir() {
                 if depth < depth_limit && !skip_dir(&name) {
@@ -455,7 +601,11 @@ fn domain_files(dir: &Path, depth_limit: usize) -> (Vec<(PathBuf, String)>, usiz
 /// subfolders form one named after the folder, and a folder without
 /// subfolders is a single set.
 fn domains(root: &Path) -> Vec<(String, PathBuf, usize)> {
-    let name_of = |p: &Path| p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "documents".into());
+    let name_of = |p: &Path| {
+        p.file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "documents".into())
+    };
     let mut subdirs: Vec<PathBuf> = std::fs::read_dir(root)
         .map(|r| {
             r.flatten()
@@ -470,7 +620,11 @@ fn domains(root: &Path) -> Vec<(String, PathBuf, usize)> {
         return vec![(name_of(root), root.to_path_buf(), IMPORT_MAX_DEPTH)];
     }
     let mut out = vec![(name_of(root), root.to_path_buf(), 0)];
-    out.extend(subdirs.into_iter().map(|d| (name_of(&d), d, IMPORT_MAX_DEPTH)));
+    out.extend(
+        subdirs
+            .into_iter()
+            .map(|d| (name_of(&d), d, IMPORT_MAX_DEPTH)),
+    );
     out
 }
 
@@ -479,14 +633,25 @@ pub(crate) fn html_to_text(html: &str) -> String {
     use regex::Regex;
     use std::sync::LazyLock;
     static DROP: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-        ["<!--.*?-->", "<script\\b.*?</script\\s*>", "<style\\b.*?</style\\s*>", "<noscript\\b.*?</noscript\\s*>", "<template\\b.*?</template\\s*>", "<svg\\b.*?</svg\\s*>", "<iframe\\b.*?</iframe\\s*>"]
-            .iter()
-            .filter_map(|p| Regex::new(&format!("(?is){p}")).ok())
-            .collect()
+        [
+            "<!--.*?-->",
+            "<script\\b.*?</script\\s*>",
+            "<style\\b.*?</style\\s*>",
+            "<noscript\\b.*?</noscript\\s*>",
+            "<template\\b.*?</template\\s*>",
+            "<svg\\b.*?</svg\\s*>",
+            "<iframe\\b.*?</iframe\\s*>",
+        ]
+        .iter()
+        .filter_map(|p| Regex::new(&format!("(?is){p}")).ok())
+        .collect()
     });
-    static PRE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("(?is)<pre\\b[^>]*>(.*?)</pre\\s*>").ok());
-    static CODE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("(?is)<code\\b[^>]*>(.*?)</code\\s*>").ok());
-    static HEAD: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("(?i)<h([1-6])\\b[^>]*>").ok());
+    static PRE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new("(?is)<pre\\b[^>]*>(.*?)</pre\\s*>").ok());
+    static CODE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new("(?is)<code\\b[^>]*>(.*?)</code\\s*>").ok());
+    static HEAD: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new("(?i)<h([1-6])\\b[^>]*>").ok());
     static ITEM: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("(?i)<li\\b[^>]*>").ok());
     static BREAK: LazyLock<Option<Regex>> = LazyLock::new(|| {
         Regex::new("(?i)<(br|hr)\\b[^>]*>|</(p|div|section|article|h[1-6]|li|ul|ol|table|tr|blockquote|dd|dt|header|footer|main|nav)\\s*>").ok()
@@ -497,15 +662,29 @@ pub(crate) fn html_to_text(html: &str) -> String {
     for re in DROP.iter() {
         t = re.replace_all(&t, "").into_owned();
     }
-    let strip = |s: &str| TAG.as_ref().map(|re| re.replace_all(s, "").into_owned()).unwrap_or_else(|| s.to_string());
+    let strip = |s: &str| {
+        TAG.as_ref()
+            .map(|re| re.replace_all(s, "").into_owned())
+            .unwrap_or_else(|| s.to_string())
+    };
     if let Some(re) = PRE.as_ref() {
-        t = re.replace_all(&t, |c: &regex::Captures| format!("\n\n```\n{}\n```\n\n", strip(&c[1]))).into_owned();
+        t = re
+            .replace_all(&t, |c: &regex::Captures| {
+                format!("\n\n```\n{}\n```\n\n", strip(&c[1]))
+            })
+            .into_owned();
     }
     if let Some(re) = CODE.as_ref() {
-        t = re.replace_all(&t, |c: &regex::Captures| format!("`{}`", strip(&c[1]))).into_owned();
+        t = re
+            .replace_all(&t, |c: &regex::Captures| format!("`{}`", strip(&c[1])))
+            .into_owned();
     }
     if let Some(re) = HEAD.as_ref() {
-        t = re.replace_all(&t, |c: &regex::Captures| format!("\n\n{} ", "#".repeat(c[1].parse::<usize>().unwrap_or(2)))).into_owned();
+        t = re
+            .replace_all(&t, |c: &regex::Captures| {
+                format!("\n\n{} ", "#".repeat(c[1].parse::<usize>().unwrap_or(2)))
+            })
+            .into_owned();
     }
     if let Some(re) = ITEM.as_ref() {
         t = re.replace_all(&t, "\n- ").into_owned();
@@ -528,7 +707,8 @@ fn decode_entities(s: &str) -> String {
         let end = rest[1..].find(';').map(|i| i + 1).filter(|i| *i <= 10);
         let decoded = end.and_then(|end| {
             let code = &rest[1..end];
-            let ch = if let Some(hex) = code.strip_prefix("#x").or_else(|| code.strip_prefix("#X")) {
+            let ch = if let Some(hex) = code.strip_prefix("#x").or_else(|| code.strip_prefix("#X"))
+            {
                 u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
             } else if let Some(dec) = code.strip_prefix('#') {
                 dec.parse::<u32>().ok().and_then(char::from_u32)
@@ -568,7 +748,9 @@ fn decode_entities(s: &str) -> String {
 /// A hard requirement, stated as one: imported prose is a rule only when it says so outright.
 fn is_hard_rule(s: &str) -> bool {
     let lower = s.trim_start().to_lowercase();
-    ["never ", "always ", "must ", "do not ", "don't ", "avoid "].iter().any(|w| lower.starts_with(w))
+    ["never ", "always ", "must ", "do not ", "don't ", "avoid "]
+        .iter()
+        .any(|w| lower.starts_with(w))
 }
 
 /// Up to `max` characters, cut at a line end when one is near.
@@ -592,7 +774,11 @@ struct Passages {
 
 impl Passages {
     fn new(set: &str) -> Self {
-        Passages { set: set.to_string(), entries: Vec::new(), seen: HashSet::new() }
+        Passages {
+            set: set.to_string(),
+            entries: Vec::new(),
+            seen: HashSet::new(),
+        }
     }
 
     fn full(&self) -> bool {
@@ -604,13 +790,22 @@ impl Passages {
         if content.chars().count() < MIN_ENTRY_CHARS || self.full() {
             return;
         }
-        let key: String = content.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+        let key: String = content
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         if !self.seen.insert(key) {
             return;
         }
         let mut tags: Vec<String> = section
             .split(|c: char| !c.is_alphanumeric())
-            .chain(file.rsplit('/').next().unwrap_or("").split(|c: char| !c.is_alphanumeric()))
+            .chain(
+                file.rsplit('/')
+                    .next()
+                    .unwrap_or("")
+                    .split(|c: char| !c.is_alphanumeric()),
+            )
             .map(str::to_lowercase)
             .filter(|t| t.len() >= 3 && !t.chars().all(|c| c.is_ascii_digit()))
             .take(5)
@@ -619,10 +814,23 @@ impl Passages {
         let mut metadata = serde_json::Map::new();
         metadata.insert("file".into(), serde_json::Value::String(file.to_string()));
         if !section.is_empty() {
-            metadata.insert("section".into(), serde_json::Value::String(section.to_string()));
+            metadata.insert(
+                "section".into(),
+                serde_json::Value::String(section.to_string()),
+            );
         }
-        let id = format!("{}-{:016x}", self.set, crate::neuro_vectors::fnv64(&[content.as_bytes()]));
-        self.entries.push(PackEntry { id, kind: kind.into(), content, tags, metadata });
+        let id = format!(
+            "{}-{:016x}",
+            self.set,
+            crate::neuro_vectors::fnv64(&[content.as_bytes()])
+        );
+        self.entries.push(PackEntry {
+            id,
+            kind: kind.into(),
+            content,
+            tags,
+            metadata,
+        });
     }
 
     /// Prose (Markdown, text, converted HTML): paragraphs by section; code blocks as patterns.
@@ -636,7 +844,11 @@ impl Passages {
             if body.is_empty() {
                 return;
             }
-            let head = if section.is_empty() { String::new() } else { format!("{section}: ") };
+            let head = if section.is_empty() {
+                String::new()
+            } else {
+                format!("{section}: ")
+            };
             let room = PASSAGE_CHARS.saturating_sub(head.chars().count()).max(200);
             let mut piece = String::new();
             let mut out = Vec::new();
@@ -662,9 +874,18 @@ impl Passages {
                     Some(block) => {
                         let block = block.trim_matches('\n').to_string();
                         if !block.trim().is_empty() {
-                            let label = if section.is_empty() { format!("Example from {rel}") } else { format!("{section} (example)") };
+                            let label = if section.is_empty() {
+                                format!("Example from {rel}")
+                            } else {
+                                format!("{section} (example)")
+                            };
                             let room = PASSAGE_CHARS.saturating_sub(label.chars().count() + 10);
-                            self.push("pattern", format!("{label}:\n```\n{}\n```", cut_at_line(&block, room)), &section, rel);
+                            self.push(
+                                "pattern",
+                                format!("{label}:\n```\n{}\n```", cut_at_line(&block, room)),
+                                &section,
+                                rel,
+                            );
                         }
                     }
                     None => {
@@ -680,7 +901,10 @@ impl Passages {
                 continue;
             }
             let line = t.trim();
-            let boxy = line.chars().filter(|c| (*c as u32) >= 0x2500 && (*c as u32) <= 0x259f).count();
+            let boxy = line
+                .chars()
+                .filter(|c| (*c as u32) >= 0x2500 && (*c as u32) <= 0x259f)
+                .count();
             if boxy * 3 > line.chars().count().max(1) {
                 continue;
             }
@@ -689,7 +913,11 @@ impl Passages {
                 section = clean(line).chars().take(80).collect();
                 continue;
             }
-            if line.is_empty() || line.starts_with("- ") || line.starts_with("* ") || line.starts_with("• ") {
+            if line.is_empty()
+                || line.starts_with("- ")
+                || line.starts_with("* ")
+                || line.starts_with("• ")
+            {
                 flush(self, &mut para, &section);
                 if line.is_empty() {
                     continue;
@@ -716,7 +944,9 @@ impl Passages {
                 pieces.push(std::mem::take(&mut cur));
                 continue;
             }
-            if cur.chars().count() + line.chars().count() + 1 > PASSAGE_CHARS && !cur.trim().is_empty() {
+            if cur.chars().count() + line.chars().count() + 1 > PASSAGE_CHARS
+                && !cur.trim().is_empty()
+            {
                 pieces.push(std::mem::take(&mut cur));
             }
             cur.push_str(line);
@@ -727,7 +957,11 @@ impl Passages {
         }
         let total = pieces.len().min(CODE_PIECES_PER_FILE);
         for (i, piece) in pieces.into_iter().take(CODE_PIECES_PER_FILE).enumerate() {
-            let label = if total > 1 { format!("Example {rel} (part {} of {total})", i + 1) } else { format!("Example {rel}") };
+            let label = if total > 1 {
+                format!("Example {rel} (part {} of {total})", i + 1)
+            } else {
+                format!("Example {rel}")
+            };
             let body = cut_at_line(piece.trim_matches('\n'), PASSAGE_CHARS);
             self.push("pattern", format!("{label}:\n{body}"), "", rel);
         }
@@ -747,16 +981,29 @@ impl Passages {
 fn set_name(title: &str) -> String {
     let s = slug(title);
     if s.is_empty() || s == "core" {
-        format!("set-{:08x}", crate::neuro_vectors::fnv64(&[title.as_bytes()]) as u32)
+        format!(
+            "set-{:08x}",
+            crate::neuro_vectors::fnv64(&[title.as_bytes()]) as u32
+        )
     } else {
         s
     }
 }
 
-fn imported(pack: &Pack, files: usize, skipped: usize, capped: bool, taught: &TeachResult) -> ImportedSet {
+fn imported(
+    pack: &Pack,
+    files: usize,
+    skipped: usize,
+    capped: bool,
+    taught: &TeachResult,
+) -> ImportedSet {
     ImportedSet {
         name: pack.name.clone(),
-        title: if pack.title.is_empty() { pack.name.clone() } else { pack.title.clone() },
+        title: if pack.title.is_empty() {
+            pack.name.clone()
+        } else {
+            pack.title.clone()
+        },
         passages: pack.entries.len(),
         files,
         skipped,
@@ -777,7 +1024,12 @@ pub fn import_docs(path: &str) -> Result<Vec<ImportedSet>, String> {
     let p = PathBuf::from(path.trim().trim_matches('"'));
     let mut out = Vec::new();
     if p.is_file() {
-        if let Some(pack) = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")).then(|| read_pack(&p)).flatten() {
+        if let Some(pack) = p
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+            .then(|| read_pack(&p))
+            .flatten()
+        {
             save(&pack)?;
             let taught = teach_pack(&pack)?;
             out.push(imported(&pack, 1, 0, false, &taught));
@@ -786,15 +1038,27 @@ pub fn import_docs(path: &str) -> Result<Vec<ImportedSet>, String> {
             if bytes.contains(&0) {
                 return Err(format!("{} is not a text file", p.display()));
             }
-            let title = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
+            let title = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "document".into());
             let name = set_name(&title);
             let mut passages = Passages::new(&name);
-            let rel = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let rel = p
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             passages.file(&rel, &String::from_utf8_lossy(&bytes));
             if passages.entries.is_empty() {
                 return Err(format!("no usable passages in {}", p.display()));
             }
-            let pack = Pack { name, title, source: p.to_string_lossy().into_owned(), version: 1, entries: passages.entries };
+            let pack = Pack {
+                name,
+                title,
+                source: p.to_string_lossy().into_owned(),
+                version: 1,
+                entries: passages.entries,
+            };
             save(&pack)?;
             let taught = teach_pack(&pack)?;
             out.push(imported(&pack, 1, 0, false, &taught));
@@ -833,7 +1097,13 @@ pub fn import_docs(path: &str) -> Result<Vec<ImportedSet>, String> {
                 continue;
             }
             let capped = passages.full();
-            let pack = Pack { name, title, source: dir.to_string_lossy().into_owned(), version: 1, entries: passages.entries };
+            let pack = Pack {
+                name,
+                title,
+                source: dir.to_string_lossy().into_owned(),
+                version: 1,
+                entries: passages.entries,
+            };
             save(&pack)?;
             let taught = teach_pack(&pack)?;
             out.push(imported(&pack, read, skipped, capped, &taught));
@@ -842,7 +1112,10 @@ pub fn import_docs(path: &str) -> Result<Vec<ImportedSet>, String> {
         return Err(format!("{} is not a file or folder", p.display()));
     }
     if out.is_empty() {
-        return Err(format!("no readable documentation or examples in {}", p.display()));
+        return Err(format!(
+            "no readable documentation or examples in {}",
+            p.display()
+        ));
     }
     // Recall by meaning needs the passages' vectors: fill them in the background.
     crate::neuro_meaning::prime(None);
@@ -854,7 +1127,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("neuro-packs-test-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("neuro-packs-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -867,13 +1141,33 @@ mod tests {
             "guide.md",
             "# Spawning cars\n\nA car is created with the model loaded first, then placed at a coordinate on the map.\n\nNever spawn a car before its model has finished loading in the streaming system.\n\n```\n0247: request_model #INFERNUS\n038B: load_requested_models\n```\n",
         );
-        let kinds: Vec<(&str, &str)> = p.entries.iter().map(|e| (e.kind.as_str(), e.content.as_str())).collect();
+        let kinds: Vec<(&str, &str)> = p
+            .entries
+            .iter()
+            .map(|e| (e.kind.as_str(), e.content.as_str()))
+            .collect();
         assert_eq!(kinds[0].0, "insight");
-        assert!(kinds[0].1.starts_with("Spawning cars: A car is created"), "{}", kinds[0].1);
+        assert!(
+            kinds[0].1.starts_with("Spawning cars: A car is created"),
+            "{}",
+            kinds[0].1
+        );
         assert_eq!(kinds[1].0, "rule");
         assert_eq!(kinds[2].0, "pattern");
-        assert!(kinds[2].1.starts_with("Spawning cars (example):\n```\n0247: request_model"), "{}", kinds[2].1);
-        assert_eq!(p.entries[0].metadata.get("section").and_then(|v| v.as_str()), Some("Spawning cars"));
+        assert!(
+            kinds[2]
+                .1
+                .starts_with("Spawning cars (example):\n```\n0247: request_model"),
+            "{}",
+            kinds[2].1
+        );
+        assert_eq!(
+            p.entries[0]
+                .metadata
+                .get("section")
+                .and_then(|v| v.as_str()),
+            Some("Spawning cars")
+        );
         // The same passage again (another file) is not a second entry; ids come from the text.
         let before = p.entries.len();
         p.file("copy.md", "# Spawning cars\n\nA car is created with the model loaded first, then placed at a coordinate on the map.\n");
@@ -884,7 +1178,9 @@ mod tests {
         code.file("demo/spin.js", "// Spin the logo while the page loads\nfunction spin(el) {\n  el.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }], { duration: 900, iterations: Infinity });\n}\n");
         assert_eq!(code.entries.len(), 1);
         assert_eq!(code.entries[0].kind, "pattern");
-        assert!(code.entries[0].content.starts_with("Example demo/spin.js:\n// Spin the logo"));
+        assert!(code.entries[0]
+            .content
+            .starts_with("Example demo/spin.js:\n// Spin the logo"));
     }
 
     #[test]
@@ -902,24 +1198,56 @@ mod tests {
         let root = temp_dir("domains");
         std::fs::create_dir_all(root.join("cleo/examples")).unwrap();
         std::fs::create_dir_all(root.join("luau/node_modules/x")).unwrap();
-        std::fs::write(root.join("README.md"), "# About\n\nThese folders hold the documentation the agent learns from.\n").unwrap();
-        std::fs::write(root.join("cleo/opcodes.md"), "# Opcodes\n\nOpcode 0AB1 calls a SCM function with its parameters in order.\n").unwrap();
-        std::fs::write(root.join("cleo/examples/car.txt"), "0247: request_model #INFERNUS\n").unwrap();
+        std::fs::write(
+            root.join("README.md"),
+            "# About\n\nThese folders hold the documentation the agent learns from.\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("cleo/opcodes.md"),
+            "# Opcodes\n\nOpcode 0AB1 calls a SCM function with its parameters in order.\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("cleo/examples/car.txt"),
+            "0247: request_model #INFERNUS\n",
+        )
+        .unwrap();
         std::fs::write(root.join("cleo/logo.png"), [137u8, 80, 78, 71]).unwrap();
-        std::fs::write(root.join("luau/tween.lua"), "local TweenService = game:GetService(\"TweenService\")\n").unwrap();
-        std::fs::write(root.join("luau/node_modules/x/index.js"), "module.exports = 1\n").unwrap();
+        std::fs::write(
+            root.join("luau/tween.lua"),
+            "local TweenService = game:GetService(\"TweenService\")\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("luau/node_modules/x/index.js"),
+            "module.exports = 1\n",
+        )
+        .unwrap();
         let found = domains(&root);
         let names: Vec<&str> = found.iter().map(|(n, _, _)| n.as_str()).collect();
         assert_eq!(names[1..], ["cleo", "luau"]);
         // Files next to the subfolders form a set named after the folder (top level only).
         let (top, _) = domain_files(&found[0].1, found[0].2);
-        assert_eq!(top.iter().map(|(_, r)| r.as_str()).collect::<Vec<_>>(), ["README.md"]);
+        assert_eq!(
+            top.iter().map(|(_, r)| r.as_str()).collect::<Vec<_>>(),
+            ["README.md"]
+        );
         let (cleo, skipped) = domain_files(&found[1].1, found[1].2);
-        assert_eq!(cleo.iter().map(|(_, r)| r.as_str()).collect::<Vec<_>>(), ["examples/car.txt", "opcodes.md"]);
+        assert_eq!(
+            cleo.iter().map(|(_, r)| r.as_str()).collect::<Vec<_>>(),
+            ["examples/car.txt", "opcodes.md"]
+        );
         assert_eq!(skipped, 1);
         let (luau, _) = domain_files(&found[2].1, found[2].2);
-        assert_eq!(luau.iter().map(|(_, r)| r.as_str()).collect::<Vec<_>>(), ["tween.lua"]);
-        assert_eq!(set_name("Core"), format!("set-{:08x}", crate::neuro_vectors::fnv64(&[b"Core"]) as u32));
+        assert_eq!(
+            luau.iter().map(|(_, r)| r.as_str()).collect::<Vec<_>>(),
+            ["tween.lua"]
+        );
+        assert_eq!(
+            set_name("Core"),
+            format!("set-{:08x}", crate::neuro_vectors::fnv64(&[b"Core"]) as u32)
+        );
         assert_eq!(set_name("Luau Docs"), "luau-docs");
         let _ = std::fs::remove_dir_all(&root);
     }

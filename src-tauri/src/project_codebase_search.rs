@@ -823,7 +823,11 @@ mod tests {
             "src/TextEditor.tsx",
             "text editor"
         ));
-        assert!(!codebase_name_matches("Button.tsx", "src/Button.tsx", "text editor"));
+        assert!(!codebase_name_matches(
+            "Button.tsx",
+            "src/Button.tsx",
+            "text editor"
+        ));
         assert!(codebase_name_matches(
             "get_screen_line_count.rs",
             "src/get_screen_line_count.rs",

@@ -248,7 +248,8 @@ The Grok Build CLI refreshes it on its next request, or sign in again in Setting
 
 /// (token fingerprint, retry-after instant): never the token itself.
 fn auth_cooldown() -> &'static std::sync::Mutex<Option<(u64, std::time::Instant)>> {
-    static C: std::sync::OnceLock<std::sync::Mutex<Option<(u64, std::time::Instant)>>> = std::sync::OnceLock::new();
+    static C: std::sync::OnceLock<std::sync::Mutex<Option<(u64, std::time::Instant)>>> =
+        std::sync::OnceLock::new();
     C.get_or_init(|| std::sync::Mutex::new(None))
 }
 
@@ -261,7 +262,11 @@ fn token_fingerprint(token: &str) -> u64 {
 
 fn auth_error_snapshot(detail: &str) -> AccountQuotaSnapshot {
     let mut s = default_unused_quota_snapshot();
-    s.last_error = Some(if detail.is_empty() { AUTH_MESSAGE.to_string() } else { format!("{AUTH_MESSAGE} ({detail})") });
+    s.last_error = Some(if detail.is_empty() {
+        AUTH_MESSAGE.to_string()
+    } else {
+        format!("{AUTH_MESSAGE} ({detail})")
+    });
     s.source = "error".into();
     s
 }
@@ -282,7 +287,8 @@ pub async fn fetch_quota_best_effort(access_token: &str) -> AccountQuotaSnapshot
         }
     }
     let pause = |detail: &str| {
-        *auth_cooldown().lock().unwrap_or_else(|e| e.into_inner()) = Some((fp, std::time::Instant::now() + AUTH_RETRY_AFTER));
+        *auth_cooldown().lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((fp, std::time::Instant::now() + AUTH_RETRY_AFTER));
         tracing::warn!(target: "quota", detail, "{AUTH_MESSAGE}");
     };
     match fetch_quota_snapshot(access_token).await {
@@ -318,7 +324,9 @@ mod auth_failure_tests {
     #[test]
     fn recognises_the_rejected_token_errors_from_the_log() {
         assert!(is_auth_failure("quota RPC status 7: The OAuth2 access token could not be validated. [WKE=unauthenticated:bad-credentials]"));
-        assert!(is_auth_failure("cli-proxy HTTP 401: {\"error\":\"Invalid or expired credentials (auth_kind=bearer)\"}"));
+        assert!(is_auth_failure(
+            "cli-proxy HTTP 401: {\"error\":\"Invalid or expired credentials (auth_kind=bearer)\"}"
+        ));
         assert!(!is_auth_failure("quota RPC status 14: unavailable"));
         assert!(!is_auth_failure("cli-proxy HTTP 502: bad gateway"));
     }

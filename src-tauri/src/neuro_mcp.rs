@@ -33,7 +33,9 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use crate::neuro_memory::{project_key, with_memory, MemoryHit, SearchOptions, TYPES};
-use crate::neuro_verify::{base_name, check_syntax, rule_applies_to, rule_from_entry, rule_violation};
+use crate::neuro_verify::{
+    base_name, check_syntax, rule_applies_to, rule_from_entry, rule_violation,
+};
 
 pub const FLAG: &str = "--neuro-mcp";
 pub const SERVER_NAME: &str = "blackbox-neuro";
@@ -57,7 +59,9 @@ const PROFILE_ENV: &str = "BLACKBOX_NEURO_PROFILE";
 
 /// A Coding Agent session's server (the app sets the profile on its entry).
 fn coding_profile() -> bool {
-    std::env::var(PROFILE_ENV).map(|v| v.trim().eq_ignore_ascii_case("coding")).unwrap_or(false)
+    std::env::var(PROFILE_ENV)
+        .map(|v| v.trim().eq_ignore_ascii_case("coding"))
+        .unwrap_or(false)
 }
 
 pub fn instructions() -> String {
@@ -74,15 +78,25 @@ thread_local! {
 
 /// True when the client cancelled the tool call this thread is serving.
 pub fn cancelled() -> bool {
-    CANCEL.with(|c| c.borrow().as_ref().is_some_and(|f| f.load(Ordering::Relaxed)))
+    CANCEL.with(|c| {
+        c.borrow()
+            .as_ref()
+            .is_some_and(|f| f.load(Ordering::Relaxed))
+    })
 }
 
 /// Tools that write files (or memory) run one at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
 
 fn is_serial(name: &str, args: &Value) -> bool {
-    matches!(name, "neuro_apply" | "neuro_rename" | "neuro_record" | "neuro_forget")
-        || (name == "neuro_package" && matches!(args.get("action").and_then(Value::as_str), Some("scaffold" | "init" | "icons" | "icon")))
+    matches!(
+        name,
+        "neuro_apply" | "neuro_rename" | "neuro_record" | "neuro_forget"
+    ) || (name == "neuro_package"
+        && matches!(
+            args.get("action").and_then(Value::as_str),
+            Some("scaffold" | "init" | "icons" | "icon")
+        ))
 }
 
 fn write_reply(out: &Mutex<std::io::Stdout>, reply: &Value) -> bool {
@@ -99,7 +113,10 @@ pub fn requested() -> bool {
 /// session (`coding`) also gets the job, task, code-intelligence and
 /// packaging tools.
 pub fn session_entry(cwd: &str, coding: bool) -> Option<Value> {
-    if std::env::var("BLACKBOX_NEURO_MCP").map(|v| v.trim() == "0").unwrap_or(false) {
+    if std::env::var("BLACKBOX_NEURO_MCP")
+        .map(|v| v.trim() == "0")
+        .unwrap_or(false)
+    {
         return None;
     }
     let exe = std::env::current_exe().ok()?;
@@ -120,8 +137,13 @@ pub fn session_entry(cwd: &str, coding: bool) -> Option<Value> {
 
 /// Append the neuro server to an ACP `mcpServers` array unless it is already there.
 pub fn inject(servers: &mut Value, cwd: &str, coding: bool) {
-    let Some(list) = servers.as_array_mut() else { return };
-    if list.iter().any(|s| s.get("name").and_then(Value::as_str) == Some(SERVER_NAME)) {
+    let Some(list) = servers.as_array_mut() else {
+        return;
+    };
+    if list
+        .iter()
+        .any(|s| s.get("name").and_then(Value::as_str) == Some(SERVER_NAME))
+    {
         return;
     }
     if let Some(entry) = session_entry(cwd, coding) {
@@ -140,7 +162,8 @@ pub fn run() {
         crate::neuro_jobs::contain_children();
     }
     let out = Arc::new(Mutex::new(std::io::stdout()));
-    let inflight: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> = Arc::new(Mutex::new(HashMap::new()));
+    let inflight: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
@@ -150,7 +173,10 @@ pub fn run() {
         }
         let message = match serde_json::from_str::<Value>(line) {
             Ok(Value::Array(batch)) => {
-                let replies: Vec<Value> = batch.iter().filter_map(|m| handle(m, cwd.as_deref())).collect();
+                let replies: Vec<Value> = batch
+                    .iter()
+                    .filter_map(|m| handle(m, cwd.as_deref()))
+                    .collect();
                 if !replies.is_empty() && !write_reply(&out, &Value::Array(replies)) {
                     break;
                 }
@@ -172,7 +198,11 @@ pub fn run() {
         let method = message.get("method").and_then(Value::as_str).unwrap_or("");
         if method == "notifications/cancelled" {
             if let Some(id) = message.pointer("/params/requestId") {
-                if let Some(flag) = inflight.lock().unwrap_or_else(|e| e.into_inner()).get(&id.to_string()) {
+                if let Some(flag) = inflight
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&id.to_string())
+                {
                     flag.store(true, Ordering::Relaxed);
                 }
             }
@@ -182,7 +212,10 @@ pub fn run() {
             // Each call on its own thread: a build or a wait never blocks a lookup.
             let key = message.get("id").map(Value::to_string).unwrap_or_default();
             let flag = Arc::new(AtomicBool::new(false));
-            inflight.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), flag.clone());
+            inflight
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(key.clone(), flag.clone());
             let (out, inflight, cwd) = (out.clone(), inflight.clone(), cwd.clone());
             std::thread::spawn(move || {
                 CANCEL.with(|c| *c.borrow_mut() = Some(flag.clone()));
@@ -194,7 +227,10 @@ pub fn run() {
                         "result": { "content": [{ "type": "text", "text": "The tool failed unexpectedly (internal error). Try again, or use another tool." }], "isError": true },
                     }))
                 });
-                inflight.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+                inflight
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&key);
                 // A cancelled request gets no response (MCP cancellation).
                 if !flag.load(Ordering::Relaxed) {
                     if let Some(reply) = reply {
@@ -231,10 +267,16 @@ pub fn handle(message: &Value, cwd: Option<&Path>) -> Option<Value> {
         "prompts/list" => Ok(json!({ "prompts": [] })),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            let _serial = is_serial(name, &args).then(|| SERIAL.lock().unwrap_or_else(|e| e.into_inner()));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let _serial =
+                is_serial(name, &args).then(|| SERIAL.lock().unwrap_or_else(|e| e.into_inner()));
             if name == "neuro_snapshot" {
-                return Some(json!({ "jsonrpc": "2.0", "id": id, "result": crate::neuro_snapshot::call(&args, cwd) }));
+                return Some(
+                    json!({ "jsonrpc": "2.0", "id": id, "result": crate::neuro_snapshot::call(&args, cwd) }),
+                );
             }
             let (text, is_error) = match call_tool(name, &args, cwd) {
                 Ok(text) => (text, false),
@@ -267,187 +309,31 @@ fn tools() -> Value {
     list
 }
 
-fn base_tools() -> Value {
-    json!([
-        {
-            "name": "neuro_recall",
-            "title": "Recall project memory",
-            "description": "Recall what this project has taught earlier sessions: rules (must / must not), failures (approaches that broke), lessons, solutions, patterns, insights. Ranked by Okapi BM25 over identifier-split terms, weighted rule > failure > lesson > solution > pattern > insight, boosted by tags, this project, and how often an entry was confirmed. Call before changing unfamiliar code or when the task resembles earlier work; pass the task plus the file and symbol names involved.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "query": { "type": "string", "description": "The task, plus file paths and symbol names involved." },
-                    "types": { "type": "array", "items": { "type": "string", "enum": TYPES }, "description": "Restrict to these kinds. Default: all." },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Max entries (default 8)." }
-                },
-                "required": ["query"]
-            },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_record",
-            "title": "Record a lesson",
-            "description": "Save one sentence future sessions should know. type=rule for something that must or must not hold; add forbid (regex that must not appear) or require (regex that must appear) plus files (glob) to make neuro_verify enforce it. type=failure for an approach that was tried and broke. Recording the same sentence again confirms it instead of duplicating it. Only record what a future session would otherwise get wrong.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "type": { "type": "string", "enum": TYPES },
-                    "content": { "type": "string", "description": "One plain sentence." },
-                    "tags": { "type": "array", "items": { "type": "string" } },
-                    "forbid": { "type": "string", "description": "Rules only: regex (or /regex/flags) that must NOT appear in matching files." },
-                    "require": { "type": "string", "description": "Rules only: regex that MUST appear in matching files." },
-                    "files": { "type": "string", "description": "Rules only: glob the rule applies to, e.g. *.rs or src/**/*.{ts,tsx}." }
-                },
-                "required": ["type", "content"]
-            }
-        },
-        {
-            "name": "neuro_verify",
-            "title": "Verify edited files",
-            "description": "Deterministic checks on files after you edit them, without re-reading them: JSON is parsed; JS/TS/TSX, Rust, Python, C-family, CSS/SCSS, Lua and HTML <script> blocks get a language-aware bracket/string/comment balance check; every machine-checkable project rule that applies is enforced. Returns pass/fail per file with the line to look at. Call it on the files you changed before ending your turn and fix what it reports. Omit paths to check every source file changed in this workspace in the last 30 minutes (since_minutes widens that).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "paths": { "type": "array", "items": { "type": "string" }, "description": "Files to check, absolute or relative to the workspace. Omit to check recently changed files." },
-                    "since_minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "description": "With no paths: how far back to look for changed files (default 30)." }
-                }
-            },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_forget",
-            "title": "Forget a memory",
-            "description": "Delete one memory entry by id (ids are shown by neuro_recall) when it is wrong or obsolete.",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "id": { "type": "string" } },
-                "required": ["id"]
-            },
-            "annotations": { "destructiveHint": true }
-        },
-        {
-            "name": "neuro_status",
-            "title": "Neurosymbolic status",
-            "description": "Show that the Blackbox Build neurosymbolic layer is connected: the workspace it checks, how much memory this project has (by kind), how many rules are machine-checked, and what each neuro_* tool does. Cheap; call it when unsure what is available.",
-            "inputSchema": { "type": "object", "properties": {} },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_plan",
-            "title": "Plan a change (propose → critique)",
-            "description": "Symbolic micro agents over the whole workspace index: finds where the task lands (ranked symbols with line ranges), proposes 2-3 approaches (fix in place, extend, add new, refactor, reuse a recorded solution, repair a broken file) and critiques each against call sites, duplicate definitions anywhere in the project, symbol size, parse health of the candidate files and failures on record. Returns the recommended approach with exact file:line targets. Call it at the start of any non-trivial coding task.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "task": { "type": "string", "description": "What you are about to do, in plain words plus any names you know." },
-                    "paths": { "type": "array", "items": { "type": "string" }, "description": "Files you already know are involved (always considered)." }
-                },
-                "required": ["task"]
-            },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_locate",
-            "title": "Locate code",
-            "description": "Find where something lives in this workspace without grepping or opening files: ranked symbols (functions, types, components, CSS rules) with exact line ranges. Matches identifier parts, stems and code synonyms (delete~remove, cfg~config, btn~button).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "query": { "type": "string", "description": "Names or a description of what you are looking for." },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 30, "description": "Max results (default 10)." }
-                },
-                "required": ["query"]
-            },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_check",
-            "title": "Check a change before writing it",
-            "description": "The five checks on a file, or on code you are about to put in it: parse (as the change would leave the file), types (the project's own TypeScript, with types:true), duplication (definitions the change would add a second copy of, and blocks already in the file), constraints (one per line: a bare identifier must appear; 'must not: x'; 'must match: /re/'; 'max lines: 80') and memory rules. Use it before a risky edit; refused checks name the line.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "The file, relative to the workspace." },
-                    "code": { "type": "string", "description": "Proposed code. Omit to check the file as it is." },
-                    "start_line": { "type": "integer", "minimum": 1, "description": "With end_line: the 1-based lines the code replaces. Omit to append." },
-                    "end_line": { "type": "integer", "minimum": 1 },
-                    "constraints": { "type": "string", "description": "Optional conditions, one per line." },
-                    "types": { "type": "boolean", "description": "Also run the TypeScript checker (slower the first time)." }
-                },
-                "required": ["path"]
-            },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_graph",
-            "title": "Call graph",
-            "description": "Who calls a function across the workspace (file:line with the enclosing symbol) and, given its file, what it calls that is defined in the project. Use it before changing a signature or deleting a symbol.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "name": { "type": "string", "description": "The function / method name." },
-                    "path": { "type": "string", "description": "Its file, to also list what it calls." }
-                },
-                "required": ["name"]
-            },
-            "annotations": { "readOnlyHint": true }
-        },
-        {
-            "name": "neuro_snapshot",
-            "title": "Snapshot an HTML page",
-            "description": "Render a page from the workspace exactly as the app's HTML5 live preview does (Chromium) and return it as an image. Use this to look at a page you built or changed instead of any other preview or screenshot tool. The workspace folder is served over local HTTP, so relative CSS, JS, ES modules, fetch and images all load.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "The page, relative to the workspace (default index.html)." },
-                    "width": { "type": "integer", "description": "Viewport width in px (default 1280)." },
-                    "height": { "type": "integer", "description": "Viewport height in px (default 800)." }
-                }
-            }
-        },
-        {
-            "name": "neuro_apply",
-            "title": "Apply edits atomically, with guards",
-            "description": "Apply one or many edits across files as ONE atomic change: every edit lands or none does, of any size. Each edit is one of {path, find, text} (replace the one exact occurrence of find), {path, start_line, end_line, text} (replace those 1-based lines of the file as it is now), {path, text, create:true} (new file, folders included) or {path, text, append:true}. Before writing, it refuses, naming the lines, an edit that would define a function/class twice, write a block already in the file, repeat an edit that already landed, or leave a file that no longer parses. force:true overrides the guards. Paths are relative to the workspace.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "edits": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "path": { "type": "string" },
-                                "find": { "type": "string", "description": "Exact text to replace (must occur once)." },
-                                "start_line": { "type": "integer", "minimum": 1 },
-                                "end_line": { "type": "integer", "minimum": 1 },
-                                "text": { "type": "string", "description": "The new text (any length)." },
-                                "create": { "type": "boolean" },
-                                "append": { "type": "boolean" }
-                            },
-                            "required": ["path", "text"]
-                        }
-                    },
-                    "force": { "type": "boolean", "description": "Override the guards." }
-                },
-                "required": ["edits"]
-            }
-        }
-    ])
-}
+#[path = "neuro_mcp_tools.rs"]
+mod base_tool_list;
+use base_tool_list::base_tools;
 
 fn project_of(cwd: Option<&Path>) -> Option<String> {
     cwd.and_then(|p| project_key(&p.to_string_lossy()))
 }
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
-    args.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 fn str_list(args: &Value, key: &str) -> Vec<String> {
     args.get(key)
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -466,7 +352,9 @@ pub fn call_tool(name: &str, args: &Value, cwd: Option<&Path>) -> Result<String,
         "neuro_status" => Ok(status(cwd)),
         "neuro_plan" => {
             let task = str_arg(args, "task").ok_or("task is required")?.to_string();
-            let root = cwd.filter(|p| p.is_dir()).ok_or("No workspace folder is known for this session.")?;
+            let root = cwd
+                .filter(|p| p.is_dir())
+                .ok_or("No workspace folder is known for this session.")?;
             let prefer = str_list(args, "paths");
             Ok(crate::neuro_agents::plan(crate::neuro_agents::PlanInput { root, task: &task, prefer: &prefer })
                 .unwrap_or_else(|| format!(
@@ -475,14 +363,24 @@ pub fn call_tool(name: &str, args: &Value, cwd: Option<&Path>) -> Result<String,
                 )))
         }
         "neuro_locate" => {
-            let query = str_arg(args, "query").ok_or("query is required")?.to_string();
-            let root = cwd.filter(|p| p.is_dir()).ok_or("No workspace folder is known for this session.")?;
-            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10).clamp(1, 30) as usize;
+            let query = str_arg(args, "query")
+                .ok_or("query is required")?
+                .to_string();
+            let root = cwd
+                .filter(|p| p.is_dir())
+                .ok_or("No workspace folder is known for this session.")?;
+            let limit = args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(10)
+                .clamp(1, 30) as usize;
             Ok(crate::neuro_agents::locate_text(root, &query, limit))
         }
         "neuro_check" => {
             let path = str_arg(args, "path").ok_or("path is required")?.to_string();
-            let root = cwd.filter(|p| p.is_dir()).ok_or("No workspace folder is known for this session.")?;
+            let root = cwd
+                .filter(|p| p.is_dir())
+                .ok_or("No workspace folder is known for this session.")?;
             let replace = args
                 .get("start_line")
                 .and_then(Value::as_u64)
@@ -493,25 +391,55 @@ pub fn call_tool(name: &str, args: &Value, cwd: Option<&Path>) -> Result<String,
                 &path,
                 args.get("code").and_then(Value::as_str),
                 replace,
-                args.get("constraints").and_then(Value::as_str).unwrap_or(""),
+                args.get("constraints")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
                 args.get("types").and_then(Value::as_bool).unwrap_or(false),
             );
             Ok(crate::neuro_checks::report_text(&path, &report))
         }
         "neuro_graph" => {
             let name = str_arg(args, "name").ok_or("name is required")?.to_string();
-            let root = cwd.filter(|p| p.is_dir()).ok_or("No workspace folder is known for this session.")?;
+            let root = cwd
+                .filter(|p| p.is_dir())
+                .ok_or("No workspace folder is known for this session.")?;
             let path = str_arg(args, "path").map(|p| p.replace('\\', "/"));
             let (defs, callers, callees) = crate::neuro_index::with_index(root, |i| {
-                (i.definitions(&name), i.callers(&name, 40), path.as_deref().map(|p| i.callees(p, &name, 30)).unwrap_or_default())
+                (
+                    i.definitions(&name),
+                    i.callers(&name, 40),
+                    path.as_deref()
+                        .map(|p| i.callees(p, &name, 30))
+                        .unwrap_or_default(),
+                )
             });
             let mut out = Vec::new();
             for (p, s) in defs.iter().take(5) {
-                out.push(format!("defined: {p}:{}-{} {} {}", s.start, s.end, s.kind, s.name));
+                out.push(format!(
+                    "defined: {p}:{}-{} {} {}",
+                    s.start, s.end, s.kind, s.name
+                ));
             }
-            out.push(format!("{} call site(s){}", callers.len(), if callers.len() >= 40 { " (first 40)" } else { "" }));
+            out.push(format!(
+                "{} call site(s){}",
+                callers.len(),
+                if callers.len() >= 40 {
+                    " (first 40)"
+                } else {
+                    ""
+                }
+            ));
             for c in &callers {
-                out.push(format!("  {}:{}{}  {}", c.path, c.line, c.within.as_deref().map(|w| format!(" in {w}")).unwrap_or_default(), c.text));
+                out.push(format!(
+                    "  {}:{}{}  {}",
+                    c.path,
+                    c.line,
+                    c.within
+                        .as_deref()
+                        .map(|w| format!(" in {w}"))
+                        .unwrap_or_default(),
+                    c.text
+                ));
             }
             if !callees.is_empty() {
                 out.push(format!("calls {} workspace function(s):", callees.len()));
@@ -525,15 +453,25 @@ pub fn call_tool(name: &str, args: &Value, cwd: Option<&Path>) -> Result<String,
         "neuro_forget" => {
             let id = str_arg(args, "id").ok_or("id is required")?.to_string();
             let removed = with_memory(|m| m.remove(&id))?;
-            Ok(if removed { format!("Forgot {id}.") } else { format!("No memory with id {id}.") })
+            Ok(if removed {
+                format!("Forgot {id}.")
+            } else {
+                format!("No memory with id {id}.")
+            })
         }
         other => Err(format!("Unknown tool {other}.")),
     }
 }
 
 fn recall(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
-    let query = str_arg(args, "query").ok_or("query is required")?.to_string();
-    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(8).clamp(1, 20) as usize;
+    let query = str_arg(args, "query")
+        .ok_or("query is required")?
+        .to_string();
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(8)
+        .clamp(1, 20) as usize;
     let path = cwd.map(|p| p.to_string_lossy().into_owned());
     let types = str_list(args, "types");
     let opts = SearchOptions {
@@ -543,55 +481,95 @@ fn recall(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
         min_matched: 2,
         mark_used: true,
         include_core: true,
-        similar: path.as_deref().map(crate::neuro_profile::similarities_for_path).unwrap_or_default(),
+        similar: path
+            .as_deref()
+            .map(crate::neuro_profile::similarities_for_path)
+            .unwrap_or_default(),
     };
     let mut hits = with_memory(|m| m.search(&query, limit, &opts));
     // With an embedding model, what memory holds by meaning joins the word matches.
-    let by_meaning: Vec<MemoryHit> = crate::neuro_meaning::search(&query, path.as_deref(), limit, crate::neuro_meaning::MIN_SIMILARITY)
-        .map(|r| r.hits)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|h| types.is_empty() || types.contains(&h.entry.kind))
-        .filter(|h| !hits.iter().any(|w| w.entry.id == h.entry.id))
-        .take(limit.saturating_sub(hits.len()).max(3))
-        .map(|h| MemoryHit {
-            why: std::iter::once(format!("by meaning ({:.0}% similar)", h.similarity * 100.0)).chain(h.why).collect(),
-            entry: h.entry,
-            score: f64::from(h.score),
-            coverage: 0.0,
-            matched: Vec::new(),
-        })
-        .collect();
+    let by_meaning: Vec<MemoryHit> = crate::neuro_meaning::search(
+        &query,
+        path.as_deref(),
+        limit,
+        crate::neuro_meaning::MIN_SIMILARITY,
+    )
+    .map(|r| r.hits)
+    .unwrap_or_default()
+    .into_iter()
+    .filter(|h| types.is_empty() || types.contains(&h.entry.kind))
+    .filter(|h| !hits.iter().any(|w| w.entry.id == h.entry.id))
+    .take(limit.saturating_sub(hits.len()).max(3))
+    .map(|h| MemoryHit {
+        why: std::iter::once(format!("by meaning ({:.0}% similar)", h.similarity * 100.0))
+            .chain(h.why)
+            .collect(),
+        entry: h.entry,
+        score: f64::from(h.score),
+        coverage: 0.0,
+        matched: Vec::new(),
+    })
+    .collect();
     hits.extend(by_meaning);
     if hits.is_empty() {
         return Ok("No recorded memory matches this. Proceed, and use neuro_record if you learn something a later session should know.".into());
     }
-    let mut out = vec![format!("{} memory entr{} (best first):", hits.len(), if hits.len() == 1 { "y" } else { "ies" })];
+    let mut out = vec![format!(
+        "{} memory entr{} (best first):",
+        hits.len(),
+        if hits.len() == 1 { "y" } else { "ies" }
+    )];
     for hit in hits {
         let core = hit.entry.metadata.get("source").and_then(Value::as_str) == Some("core");
-        let mut line = format!("[{}{}] {}", hit.entry.kind, if core { " · core" } else { "" }, hit.entry.content);
+        let mut line = format!(
+            "[{}{}] {}",
+            hit.entry.kind,
+            if core { " · core" } else { "" },
+            hit.entry.content
+        );
         if let Some(files) = hit.entry.metadata.get("files").and_then(Value::as_str) {
             line.push_str(&format!(" (files: {files})"));
         }
-        let why = hit.why.iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(", ");
-        line.push_str(&format!("  — id {}, score {}{}", hit.entry.id, hit.score, if why.is_empty() { String::new() } else { format!(", {why}") }));
+        let why = hit
+            .why
+            .iter()
+            .filter(|w| !w.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        line.push_str(&format!(
+            "  — id {}, score {}{}",
+            hit.entry.id,
+            hit.score,
+            if why.is_empty() {
+                String::new()
+            } else {
+                format!(", {why}")
+            }
+        ));
         out.push(line);
     }
     Ok(out.join("\n"))
 }
 
 fn record(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
-    let kind = str_arg(args, "type").ok_or("type is required")?.to_lowercase();
-    let content = str_arg(args, "content").ok_or("content is required")?.to_string();
+    let kind = str_arg(args, "type")
+        .ok_or("type is required")?
+        .to_lowercase();
+    let content = str_arg(args, "content")
+        .ok_or("content is required")?
+        .to_string();
     let tags = str_list(args, "tags");
     let mut meta = serde_json::Map::new();
     if kind == "rule" {
         if let Some(p) = str_arg(args, "forbid") {
-            crate::neuro_verify::to_regex(p).ok_or_else(|| format!("forbid is not a usable regex: {p}"))?;
+            crate::neuro_verify::to_regex(p)
+                .ok_or_else(|| format!("forbid is not a usable regex: {p}"))?;
             meta.insert("pattern".into(), json!(p));
             meta.insert("polarity".into(), json!("absent"));
         } else if let Some(p) = str_arg(args, "require") {
-            crate::neuro_verify::to_regex(p).ok_or_else(|| format!("require is not a usable regex: {p}"))?;
+            crate::neuro_verify::to_regex(p)
+                .ok_or_else(|| format!("require is not a usable regex: {p}"))?;
             meta.insert("pattern".into(), json!(p));
             meta.insert("polarity".into(), json!("present"));
         }
@@ -603,13 +581,20 @@ fn record(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
     let project = project_of(cwd);
     let entry = with_memory(|m| m.add(&kind, &content, &tags, Some(meta), project))?;
     Ok(if entry.confirmations > 1 {
-        format!("Confirmed existing {} {} ({}×).", entry.kind, entry.id, entry.confirmations)
+        format!(
+            "Confirmed existing {} {} ({}×).",
+            entry.kind, entry.id, entry.confirmations
+        )
     } else {
         format!(
             "Recorded {} {}{}.",
             entry.kind,
             entry.id,
-            if entry.metadata.contains_key("pattern") { " — neuro_verify will enforce it" } else { "" }
+            if entry.metadata.contains_key("pattern") {
+                " — neuro_verify will enforce it"
+            } else {
+                ""
+            }
         )
     })
 }
@@ -630,7 +615,10 @@ fn shown(path: &Path, cwd: Option<&Path>) -> String {
     if let Some(root) = cwd {
         let root = root.to_string_lossy().replace('\\', "/");
         let root = root.trim_end_matches('/');
-        if normal.to_lowercase().starts_with(&format!("{}/", root.to_lowercase())) {
+        if normal
+            .to_lowercase()
+            .starts_with(&format!("{}/", root.to_lowercase()))
+        {
             return normal[root.len() + 1..].to_string();
         }
     }
@@ -641,9 +629,15 @@ fn verify(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
     let mut paths = str_list(args, "paths");
     let mut note = String::new();
     if paths.is_empty() {
-        let minutes = args.get("since_minutes").and_then(Value::as_u64).unwrap_or(30).clamp(1, 1440);
+        let minutes = args
+            .get("since_minutes")
+            .and_then(Value::as_u64)
+            .unwrap_or(30)
+            .clamp(1, 1440);
         let Some(root) = cwd else {
-            return Err("No paths given and no workspace is known. Pass the files you edited.".into());
+            return Err(
+                "No paths given and no workspace is known. Pass the files you edited.".into(),
+            );
         };
         paths = recent_source_files(root, minutes)
             .into_iter()
@@ -655,7 +649,10 @@ fn verify(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
                 root.display()
             ));
         }
-        note = format!(" (no paths given: the {} source file(s) changed in the last {minutes} min)", paths.len());
+        note = format!(
+            " (no paths given: the {} source file(s) changed in the last {minutes} min)",
+            paths.len()
+        );
     }
     let rules: Vec<_> = with_memory(|m| m.all(&["rule".to_string()], None))
         .iter()
@@ -693,10 +690,25 @@ fn verify(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
             problems.push(format!("✗ {label}{at} — {}", issue.message));
         }
         // Scoped rules apply by glob; unscoped ones only where memory recalls them for this file.
-        let stem = base_name(&label).rsplit_once('.').map(|(s, _)| s).unwrap_or(base_name(&label)).to_string();
+        let stem = base_name(&label)
+            .rsplit_once('.')
+            .map(|(s, _)| s)
+            .unwrap_or(base_name(&label))
+            .to_string();
         let recalled: Vec<String> = if rules.iter().any(|r| r.files.is_none()) {
-            let opts = SearchOptions { types: vec!["rule".into()], project: project_of(cwd), min_score: None, min_matched: 2, mark_used: false, include_core: false, similar: Default::default() };
-            with_memory(|m| m.search(&format!("{label} {stem}"), 12, &opts)).into_iter().map(|h| h.entry.id).collect()
+            let opts = SearchOptions {
+                types: vec!["rule".into()],
+                project: project_of(cwd),
+                min_score: None,
+                min_matched: 2,
+                mark_used: false,
+                include_core: false,
+                similar: Default::default(),
+            };
+            with_memory(|m| m.search(&format!("{label} {stem}"), 12, &opts))
+                .into_iter()
+                .map(|h| h.entry.id)
+                .collect()
         } else {
             Vec::new()
         };
@@ -710,7 +722,10 @@ fn verify(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
             }
             if let Some((line, message)) = rule_violation(rule, &text) {
                 let at = line.map(|l| format!(":{l}")).unwrap_or_default();
-                problems.push(format!("✗ {label}{at} — breaks rule \"{}\": {message}", rule.content));
+                problems.push(format!(
+                    "✗ {label}{at} — breaks rule \"{}\": {message}",
+                    rule.content
+                ));
             }
         }
         if problems.is_empty() {
@@ -725,9 +740,11 @@ fn verify(args: &Value, cwd: Option<&Path>) -> Result<String, String> {
     } else {
         format!("verify: {clean} of {checked} file(s) clean{note}. Fix the ✗ lines (read only around the reported line), then verify again.")
     };
-    Ok(std::iter::once(head).chain(lines).collect::<Vec<_>>().join("\n"))
+    Ok(std::iter::once(head)
+        .chain(lines)
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
-
 
 /// `neuro_status`: what is connected, for this workspace.
 fn status(cwd: Option<&Path>) -> String {
@@ -742,7 +759,13 @@ fn status(cwd: Option<&Path>) -> String {
         .collect();
     kinds.retain(|k| !k.starts_with("0 "));
     let workspace = cwd
-        .map(|p| format!("{} (project \"{}\")", p.display(), project_of(Some(p)).unwrap_or_default()))
+        .map(|p| {
+            format!(
+                "{} (project \"{}\")",
+                p.display(),
+                project_of(Some(p)).unwrap_or_default()
+            )
+        })
         .unwrap_or_else(|| "unknown".into());
     [
         "Blackbox Build neurosymbolic layer: connected (MCP server blackbox-neuro).".to_string(),
@@ -786,10 +809,16 @@ fn coding_status(cwd: Option<&Path>) -> String {
         let jobs = crate::neuro_jobs::jobs_in(root);
         let running = jobs.iter().filter(|j| j.running()).count();
         if !jobs.is_empty() {
-            lines.push(format!("Jobs this session: {} ({running} running).", jobs.len()));
+            lines.push(format!(
+                "Jobs this session: {} ({running} running).",
+                jobs.len()
+            ));
         }
         let slots = crate::neuro_problems::problems_for(root);
-        let errors: usize = slots.iter().map(|s| s.problems.iter().filter(|p| p.severity == "error").count()).sum();
+        let errors: usize = slots
+            .iter()
+            .map(|s| s.problems.iter().filter(|p| p.severity == "error").count())
+            .sum();
         if !slots.is_empty() {
             lines.push(format!("Recorded problems: {errors} error(s) from {} task/job run(s) (neuro_task action=problems).", slots.len()));
         }
@@ -798,7 +827,16 @@ fn coding_status(cwd: Option<&Path>) -> String {
 }
 
 const SKIP_DIRS: &[&str] = &[
-    "node_modules", "target", "dist", "build", "out", "coverage", "vendor", "__pycache__", "bin", "obj",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    "vendor",
+    "__pycache__",
+    "bin",
+    "obj",
 ];
 const MAX_WALK_DIRS: usize = 4000;
 const MAX_WALK_DEPTH: usize = 8;
@@ -819,12 +857,19 @@ fn recent_source_files(root: &Path, minutes: u64) -> Vec<PathBuf> {
         if visited > MAX_WALK_DIRS {
             break;
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             if kind.is_dir() {
-                if depth < MAX_WALK_DEPTH && !name.starts_with('.') && !SKIP_DIRS.contains(&name.as_str()) {
+                if depth < MAX_WALK_DEPTH
+                    && !name.starts_with('.')
+                    && !SKIP_DIRS.contains(&name.as_str())
+                {
                     stack.push((entry.path(), depth + 1));
                 }
                 continue;
@@ -840,5 +885,9 @@ fn recent_source_files(root: &Path, minutes: u64) -> Vec<PathBuf> {
         }
     }
     found.sort_by_key(|f| std::cmp::Reverse(f.0));
-    found.into_iter().take(MAX_VERIFY_FILES).map(|(_, p)| p).collect()
+    found
+        .into_iter()
+        .take(MAX_VERIFY_FILES)
+        .map(|(_, p)| p)
+        .collect()
 }

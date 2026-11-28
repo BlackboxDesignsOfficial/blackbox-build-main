@@ -56,7 +56,9 @@ fn shown(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-async fn blocking<R: Send + 'static>(f: impl FnOnce() -> Result<R, String> + Send + 'static) -> Result<R, String> {
+async fn blocking<R: Send + 'static>(
+    f: impl FnOnce() -> Result<R, String> + Send + 'static,
+) -> Result<R, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| format!("file task failed: {e}"))?
@@ -97,7 +99,11 @@ pub async fn neuro_fs_list(path: String) -> Result<Vec<FsItem>, String> {
                 })
             })
             .collect();
-        out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        out.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
         Ok(out)
     })
     .await
@@ -111,15 +117,29 @@ pub async fn neuro_fs_read(path: String) -> Result<FsText, String> {
         if meta.is_dir() {
             return Err(format!("{} is a folder", p.display()));
         }
-        let base = FsText { path: shown(&p), text: String::new(), size: meta.len(), mtime: mtime_ms(&meta), binary: false, too_large: false };
+        let base = FsText {
+            path: shown(&p),
+            text: String::new(),
+            size: meta.len(),
+            mtime: mtime_ms(&meta),
+            binary: false,
+            too_large: false,
+        };
         if meta.len() > MAX_READ_BYTES {
-            return Ok(FsText { too_large: true, ..base });
+            return Ok(FsText {
+                too_large: true,
+                ..base
+            });
         }
         let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         if bytes.iter().take(8192).any(|b| *b == 0) {
-            return Ok(FsText { binary: true, ..base });
+            return Ok(FsText {
+                binary: true,
+                ..base
+            });
         }
-        let text = String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+        let text = String::from_utf8(bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
         Ok(FsText { text, ..base })
     })
     .await
@@ -128,18 +148,28 @@ pub async fn neuro_fs_read(path: String) -> Result<FsText, String> {
 /// Save. With `expected_mtime`, refuses when the file changed on disk since it
 /// was read (returns an error starting with "changed on disk"); `force` overrides.
 #[tauri::command]
-pub async fn neuro_fs_write(path: String, text: String, expected_mtime: Option<u64>, force: Option<bool>) -> Result<FsStat, String> {
+pub async fn neuro_fs_write(
+    path: String,
+    text: String,
+    expected_mtime: Option<u64>,
+    force: Option<bool>,
+) -> Result<FsStat, String> {
     blocking(move || {
         let p = PathBuf::from(path.trim());
         if let (Some(expected), Ok(meta)) = (expected_mtime, std::fs::metadata(&p)) {
             let now = mtime_ms(&meta);
             if !force.unwrap_or(false) && expected != 0 && now != expected {
-                return Err(format!("changed on disk since it was opened ({})", p.display()));
+                return Err(format!(
+                    "changed on disk since it was opened ({})",
+                    p.display()
+                ));
             }
         }
         let tmp = p.with_extension(format!(
             "{}.bbtmp",
-            p.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default()
+            p.extension()
+                .map(|e| e.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
         std::fs::write(&tmp, text.as_bytes()).map_err(|e| format!("write {}: {e}", p.display()))?;
         if let Err(e) = std::fs::rename(&tmp, &p) {
@@ -147,7 +177,13 @@ pub async fn neuro_fs_write(path: String, text: String, expected_mtime: Option<u
             return Err(format!("save {}: {e}", p.display()));
         }
         let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
-        Ok(FsStat { path: shown(&p), exists: true, is_dir: false, size: meta.len(), mtime: mtime_ms(&meta) })
+        Ok(FsStat {
+            path: shown(&p),
+            exists: true,
+            is_dir: false,
+            size: meta.len(),
+            mtime: mtime_ms(&meta),
+        })
     })
     .await
 }
@@ -160,8 +196,20 @@ pub async fn neuro_fs_stat(paths: Vec<String>) -> Result<Vec<FsStat>, String> {
             .into_iter()
             .take(200)
             .map(|path| match std::fs::metadata(path.trim()) {
-                Ok(meta) => FsStat { path, exists: true, is_dir: meta.is_dir(), size: meta.len(), mtime: mtime_ms(&meta) },
-                Err(_) => FsStat { path, exists: false, is_dir: false, size: 0, mtime: 0 },
+                Ok(meta) => FsStat {
+                    path,
+                    exists: true,
+                    is_dir: meta.is_dir(),
+                    size: meta.len(),
+                    mtime: mtime_ms(&meta),
+                },
+                Err(_) => FsStat {
+                    path,
+                    exists: false,
+                    is_dir: false,
+                    size: 0,
+                    mtime: 0,
+                },
             })
             .collect())
     })
@@ -182,7 +230,11 @@ pub async fn neuro_fs_create(path: String, dir: bool) -> Result<String, String> 
             if let Some(parent) = p.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            std::fs::OpenOptions::new().write(true).create_new(true).open(&p).map_err(|e| e.to_string())?;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&p)
+                .map_err(|e| e.to_string())?;
         }
         Ok(shown(&p))
     })
@@ -207,7 +259,9 @@ pub fn project_folder_name(name: &str) -> Result<String, String> {
     if n.chars().count() > 100 {
         return Err("Keep the project name under 100 characters.".into());
     }
-    if let Some(c) = n.chars().find(|&c| matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()) {
+    if let Some(c) = n.chars().find(|&c| {
+        matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
+    }) {
         return Err(format!("A project name cannot contain {c:?}."));
     }
     if n.ends_with('.') || n == "." || n == ".." {
@@ -215,7 +269,9 @@ pub fn project_folder_name(name: &str) -> Result<String, String> {
     }
     let stem = n.split('.').next().unwrap_or(n).trim().to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem[3..].chars().all(|c| c.is_ascii_digit() && c != '0'));
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem[3..].chars().all(|c| c.is_ascii_digit() && c != '0'));
     if reserved {
         return Err(format!("{n} is a name Windows reserves; choose another."));
     }
@@ -225,11 +281,15 @@ pub fn project_folder_name(name: &str) -> Result<String, String> {
 /// Create an empty project folder `name` in `base`; never reuses one that exists.
 pub fn create_project_in(base: &Path, name: &str) -> Result<PathBuf, String> {
     let name = project_folder_name(name)?;
-    std::fs::create_dir_all(base).map_err(|e| format!("could not create {}: {e}", base.display()))?;
+    std::fs::create_dir_all(base)
+        .map_err(|e| format!("could not create {}: {e}", base.display()))?;
     let dir = base.join(&name);
     match std::fs::create_dir(&dir) {
         Ok(()) => Ok(dir),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!("A project named {name} already exists in {}.", base.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!(
+            "A project named {name} already exists in {}.",
+            base.display()
+        )),
         Err(e) => Err(format!("could not create {}: {e}", dir.display())),
     }
 }
@@ -238,7 +298,10 @@ pub fn create_project_in(base: &Path, name: &str) -> Result<PathBuf, String> {
 /// `Documents/Blackbox Code Projects`. Returns its path.
 #[tauri::command]
 pub async fn neuro_fs_new_project(name: String) -> Result<String, String> {
-    blocking(move || create_project_in(&documents_dir().join(PROJECTS_FOLDER), &name).map(|p| shown(&p))).await
+    blocking(move || {
+        create_project_in(&documents_dir().join(PROJECTS_FOLDER), &name).map(|p| shown(&p))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -260,11 +323,15 @@ pub async fn neuro_fs_reveal(path: String) -> Result<(), String> {
     blocking(move || {
         let p = PathBuf::from(path.trim());
         #[cfg(windows)]
-        let r = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
+        let r = std::process::Command::new("explorer")
+            .arg(format!("/select,{}", p.display()))
+            .spawn();
         #[cfg(target_os = "macos")]
         let r = std::process::Command::new("open").arg("-R").arg(&p).spawn();
         #[cfg(all(not(windows), not(target_os = "macos")))]
-        let r = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)).spawn();
+        let r = std::process::Command::new("xdg-open")
+            .arg(p.parent().unwrap_or(&p))
+            .spawn();
         r.map(|_| ()).map_err(|e| e.to_string())
     })
     .await
@@ -272,7 +339,13 @@ pub async fn neuro_fs_reveal(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn neuro_fs_pick_folder() -> Result<Option<String>, String> {
-    blocking(|| Ok(rfd::FileDialog::new().set_title("Add folder to the workspace").pick_folder().map(|p| shown(&p)))).await
+    blocking(|| {
+        Ok(rfd::FileDialog::new()
+            .set_title("Add folder to the workspace")
+            .pick_folder()
+            .map(|p| shown(&p)))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -288,7 +361,6 @@ pub async fn neuro_fs_pick_files() -> Result<Vec<String>, String> {
     })
     .await
 }
-
 
 /* ------------------------------------------------------------------ */
 /* Run a file (atom-script's job): the right interpreter, real output  */
@@ -314,13 +386,25 @@ fn runner_for(path: &Path) -> Option<(String, Vec<String>)> {
     let py = if cfg!(windows) { "py" } else { "python3" };
     Some(match ext.as_str() {
         "js" | "mjs" | "cjs" => ("node".into(), vec![file]),
-        "ts" => ("node".into(), vec!["--experimental-strip-types".into(), file]),
+        "ts" => (
+            "node".into(),
+            vec!["--experimental-strip-types".into(), file],
+        ),
         "py" | "pyw" => (py.into(), vec![file]),
         "lua" => ("lua".into(), vec![file]),
         "rb" => ("ruby".into(), vec![file]),
         "go" => ("go".into(), vec!["run".into(), file]),
         "sh" => ("bash".into(), vec![file]),
-        "ps1" => ("powershell".into(), vec!["-NoProfile".into(), "-ExecutionPolicy".into(), "Bypass".into(), "-File".into(), file]),
+        "ps1" => (
+            "powershell".into(),
+            vec![
+                "-NoProfile".into(),
+                "-ExecutionPolicy".into(),
+                "Bypass".into(),
+                "-File".into(),
+                file,
+            ],
+        ),
         "bat" | "cmd" => ("cmd".into(), vec!["/C".into(), file]),
         _ => return None,
     })
@@ -357,8 +441,23 @@ pub async fn neuro_run(path: String, timeout_ms: Option<u64>) -> Result<RunResul
         if !p.is_file() {
             return Err(format!("{} is not a file", p.display()));
         }
-        let (program, args) = runner_for(&p).ok_or_else(|| format!("No runner for {} (supported: js, ts, py, lua, rb, go, sh, ps1, bat)", p.display()))?;
-        let command = format!("{program} {}", args.iter().map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() }).collect::<Vec<_>>().join(" "));
+        let (program, args) = runner_for(&p).ok_or_else(|| {
+            format!(
+                "No runner for {} (supported: js, ts, py, lua, rb, go, sh, ps1, bat)",
+                p.display()
+            )
+        })?;
+        let command = format!(
+            "{program} {}",
+            args.iter()
+                .map(|a| if a.contains(' ') {
+                    format!("\"{a}\"")
+                } else {
+                    a.clone()
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
         let mut cmd = std::process::Command::new(&program);
         cmd.args(&args)
             .current_dir(p.parent().unwrap_or(Path::new(".")))
@@ -371,10 +470,19 @@ pub async fn neuro_run(path: String, timeout_ms: Option<u64>) -> Result<RunResul
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
         let started = std::time::Instant::now();
-        let mut child = cmd.spawn().map_err(|e| format!("{program}: {e} (is it installed and on PATH?)"))?;
-        let out = child.stdout.take().map(|s| std::thread::spawn(move || read_capped(s)));
-        let err = child.stderr.take().map(|s| std::thread::spawn(move || read_capped(s)));
-        let limit = std::time::Duration::from_millis(timeout_ms.unwrap_or(30_000).clamp(1_000, 600_000));
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("{program}: {e} (is it installed and on PATH?)"))?;
+        let out = child
+            .stdout
+            .take()
+            .map(|s| std::thread::spawn(move || read_capped(s)));
+        let err = child
+            .stderr
+            .take()
+            .map(|s| std::thread::spawn(move || read_capped(s)));
+        let limit =
+            std::time::Duration::from_millis(timeout_ms.unwrap_or(30_000).clamp(1_000, 600_000));
         let mut timed_out = false;
         let status = loop {
             match child.try_wait() {
@@ -402,7 +510,6 @@ pub async fn neuro_run(path: String, timeout_ms: Option<u64>) -> Result<RunResul
     .await
 }
 
-
 /* ------------------------------------------------------------------ */
 /* Binary files as base64 (the live preview's images, fonts, media)    */
 /* ------------------------------------------------------------------ */
@@ -417,7 +524,11 @@ pub struct FsBinary {
 }
 
 pub(crate) fn mime_for(path: &Path) -> &'static str {
-    match path.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
+    match path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .as_deref()
+    {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
@@ -450,19 +561,34 @@ pub(crate) fn base64_encode(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
 
 /// A file as base64 with its MIME type (refused past max_bytes, default 3 MB).
 #[tauri::command]
-pub async fn neuro_fs_read_base64(path: String, max_bytes: Option<u64>) -> Result<FsBinary, String> {
+pub async fn neuro_fs_read_base64(
+    path: String,
+    max_bytes: Option<u64>,
+) -> Result<FsBinary, String> {
     blocking(move || {
         let p = PathBuf::from(path.trim());
         let meta = std::fs::metadata(&p).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -471,7 +597,12 @@ pub async fn neuro_fs_read_base64(path: String, max_bytes: Option<u64>) -> Resul
             return Err(format!("{} is larger than {} KB", p.display(), cap / 1024));
         }
         let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        Ok(FsBinary { path: shown(&p), mime: mime_for(&p).to_string(), base64: base64_encode(&bytes), size: meta.len() })
+        Ok(FsBinary {
+            path: shown(&p),
+            mime: mime_for(&p).to_string(),
+            base64: base64_encode(&bytes),
+            size: meta.len(),
+        })
     })
     .await
 }
@@ -508,13 +639,17 @@ mod new_project_tests {
 
     #[test]
     fn a_new_project_is_an_empty_folder_and_never_reuses_one() {
-        let base = std::env::temp_dir().join(format!("bb-new-project-{}", std::process::id())).join(PROJECTS_FOLDER);
+        let base = std::env::temp_dir()
+            .join(format!("bb-new-project-{}", std::process::id()))
+            .join(PROJECTS_FOLDER);
         let _ = std::fs::remove_dir_all(&base);
         let dir = create_project_in(&base, "Space Shooter").unwrap();
         assert_eq!(dir, base.join("Space Shooter"));
         assert!(dir.is_dir());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        assert!(create_project_in(&base, "Space Shooter").unwrap_err().contains("already exists"));
+        assert!(create_project_in(&base, "Space Shooter")
+            .unwrap_err()
+            .contains("already exists"));
         let _ = std::fs::remove_dir_all(base.parent().unwrap());
     }
 }

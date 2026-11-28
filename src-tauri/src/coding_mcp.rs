@@ -40,7 +40,10 @@ fn file() -> PathBuf {
 }
 
 pub fn load() -> Vec<CodingMcpServer> {
-    std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -100,24 +103,37 @@ fn armed() -> &'static Mutex<HashMap<String, Instant>> {
 }
 
 fn norm(cwd: &str) -> String {
-    cwd.trim().replace('\\', "/").trim_end_matches('/').to_lowercase()
+    cwd.trim()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
 }
 
 /// The Coding Agent marks its session (and arms its folder for the next open) before connecting.
 #[tauri::command]
 pub fn coding_session_register(session_id: String, cwd: String) {
     if !session_id.trim().is_empty() {
-        sessions().lock().unwrap_or_else(|e| e.into_inner()).insert(session_id.trim().to_string());
+        sessions()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(session_id.trim().to_string());
     }
     if !cwd.trim().is_empty() {
-        armed().lock().unwrap_or_else(|e| e.into_inner()).insert(norm(&cwd), Instant::now());
+        armed()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(norm(&cwd), Instant::now());
     }
 }
 
 /// Is the session being opened a Coding Agent session?
 pub fn is_coding(resume_session_id: Option<&str>, cwd: &str) -> bool {
     if let Some(id) = resume_session_id.map(str::trim).filter(|s| !s.is_empty()) {
-        if sessions().lock().unwrap_or_else(|e| e.into_inner()).contains(id) {
+        if sessions()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id)
+        {
             return true;
         }
     }

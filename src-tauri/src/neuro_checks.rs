@@ -22,7 +22,9 @@ use serde::Serialize;
 
 use crate::neuro_index::outline;
 use crate::neuro_memory::{with_memory, SearchOptions};
-use crate::neuro_verify::{check_syntax, rule_applies_to, rule_from_entry, rule_violation, to_regex};
+use crate::neuro_verify::{
+    check_syntax, rule_applies_to, rule_from_entry, rule_violation, to_regex,
+};
 
 const MIN_BLOCK_LINES: usize = 3;
 const MIN_BLOCK_CHARS: usize = 60;
@@ -70,7 +72,13 @@ pub struct CheckInput<'a> {
 }
 
 fn row(check: &str, pass: bool, detail: impl Into<String>, line: Option<usize>) -> CheckRow {
-    CheckRow { check: check.into(), pass, detail: detail.into(), line, skipped: false }
+    CheckRow {
+        check: check.into(),
+        pass,
+        detail: detail.into(),
+        line,
+        skipped: false,
+    }
 }
 
 /// The file as the change would leave it.
@@ -117,15 +125,18 @@ fn count_symbols(text: &str, path: &str) -> HashMap<String, (String, String, Vec
         if s.kind == "rule" {
             continue; // repeated CSS selectors are normal
         }
-        let parent = syms[..i]
-            .iter()
-            .rev()
-            .find(|p| p.start < s.start && p.end >= s.start && matches!(p.kind, "class" | "impl" | "type" | "module"));
+        let parent = syms[..i].iter().rev().find(|p| {
+            p.start < s.start
+                && p.end >= s.start
+                && matches!(p.kind, "class" | "impl" | "type" | "module")
+        });
         let qualified = match parent {
             Some(p) => format!("{}.{}", p.name, s.name),
             None => s.name.clone(),
         };
-        let entry = out.entry(qualified.clone()).or_insert_with(|| (s.kind.to_string(), qualified, Vec::new()));
+        let entry = out
+            .entry(qualified.clone())
+            .or_insert_with(|| (s.kind.to_string(), qualified, Vec::new()));
         entry.2.push(s.start);
     }
     out
@@ -181,9 +192,15 @@ fn meaningful_lines(text: &str) -> Vec<(usize, String)> {
 }
 
 /// Where `block` already sits in `haystack` outside `exclude` (1-based inclusive).
-pub fn block_exists_elsewhere(haystack: &str, block: &str, exclude: Option<(usize, usize)>) -> Option<(usize, usize)> {
+pub fn block_exists_elsewhere(
+    haystack: &str,
+    block: &str,
+    exclude: Option<(usize, usize)>,
+) -> Option<(usize, usize)> {
     let needle = meaningful_lines(block);
-    if needle.len() < MIN_BLOCK_LINES || needle.iter().map(|(_, n)| n.len()).sum::<usize>() < MIN_BLOCK_CHARS {
+    if needle.len() < MIN_BLOCK_LINES
+        || needle.iter().map(|(_, n)| n.len()).sum::<usize>() < MIN_BLOCK_CHARS
+    {
         return None;
     }
     let hay = meaningful_lines(haystack);
@@ -230,10 +247,16 @@ fn directives() -> &'static [(Regex, CKind)] {
         [
             (r"(?i)^must\s+not\s+match\s*:?\s*(.+)$", CKind::NotMatch),
             (r"(?i)^must\s+match\s*:?\s*(.+)$", CKind::Match),
-            (r"(?i)^(?:must\s+not|never|forbid|no)\s*:?\s+(.+)$", CKind::Absent),
+            (
+                r"(?i)^(?:must\s+not|never|forbid|no)\s*:?\s+(.+)$",
+                CKind::Absent,
+            ),
             (r"(?i)^(?:must|always|require)\s*:?\s+(.+)$", CKind::Present),
             (r"(?i)^max\s+lines\s*:?\s*(\d+)$", CKind::MaxLines),
-            (r"(?i)^max\s+(?:length|chars)\s*:?\s*(\d+)$", CKind::MaxChars),
+            (
+                r"(?i)^max\s+(?:length|chars)\s*:?\s*(\d+)$",
+                CKind::MaxChars,
+            ),
         ]
         .into_iter()
         .filter_map(|(re, k)| Regex::new(re).ok().map(|re| (re, k)))
@@ -249,13 +272,22 @@ pub fn parse_constraints(text: &str) -> Vec<Constraint> {
         if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
             continue;
         }
-        if let Some((kind, value)) = directives()
-            .iter()
-            .find_map(|(re, k)| re.captures(line).and_then(|c| c.get(1)).map(|m| (*k, m.as_str().trim().to_string())))
-        {
-            out.push(Constraint { kind, value, source: line.to_string() });
+        if let Some((kind, value)) = directives().iter().find_map(|(re, k)| {
+            re.captures(line)
+                .and_then(|c| c.get(1))
+                .map(|m| (*k, m.as_str().trim().to_string()))
+        }) {
+            out.push(Constraint {
+                kind,
+                value,
+                source: line.to_string(),
+            });
         } else if !line.contains(char::is_whitespace) {
-            out.push(Constraint { kind: CKind::Present, value: line.to_string(), source: line.to_string() });
+            out.push(Constraint {
+                kind: CKind::Present,
+                value: line.to_string(),
+                source: line.to_string(),
+            });
         }
     }
     out
@@ -283,21 +315,46 @@ pub fn evaluate_constraint(c: &Constraint, code: &str) -> CheckRow {
             }
             Some(re) => {
                 let hit = re.find(code);
-                r.pass = if c.kind == CKind::Match { hit.is_some() } else { hit.is_none() };
+                r.pass = if c.kind == CKind::Match {
+                    hit.is_some()
+                } else {
+                    hit.is_none()
+                };
                 if let Some(m) = hit {
                     r.line = Some(code[..m.start()].matches('\n').count() + 1);
                 }
-                format!("{} — {}", c.source, if hit.is_some() { "matched" } else { "did not match" })
+                format!(
+                    "{} — {}",
+                    c.source,
+                    if hit.is_some() {
+                        "matched"
+                    } else {
+                        "did not match"
+                    }
+                )
             }
         },
         CKind::Present | CKind::Absent => {
             let lower = code.to_lowercase();
             let at = lower.find(&c.value.to_lowercase());
-            r.pass = if c.kind == CKind::Present { at.is_some() } else { at.is_none() };
+            r.pass = if c.kind == CKind::Present {
+                at.is_some()
+            } else {
+                at.is_none()
+            };
             if let Some(i) = at {
                 r.line = Some(lower[..i].matches('\n').count() + 1);
             }
-            format!("{} — {} \"{}\"", c.source, if at.is_some() { "found" } else { "did not find" }, c.value)
+            format!(
+                "{} — {} \"{}\"",
+                c.source,
+                if at.is_some() {
+                    "found"
+                } else {
+                    "did not find"
+                },
+                c.value
+            )
         }
     };
     r
@@ -326,19 +383,29 @@ pub fn run_checks(input: CheckInput<'_>) -> CheckReport {
                 "types",
                 errors.is_empty(),
                 if errors.is_empty() {
-                    format!("type-checks clean{}", if diags.is_empty() { String::new() } else { format!(" ({} warning(s))", diags.len()) })
+                    format!(
+                        "type-checks clean{}",
+                        if diags.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" ({} warning(s))", diags.len())
+                        }
+                    )
                 } else {
                     errors
                         .iter()
                         .take(6)
-                        .map(|d| format!("line {}: TS{} {}", d.line, d.code.unwrap_or(0), d.message))
+                        .map(|d| {
+                            format!("line {}: TS{} {}", d.line, d.code.unwrap_or(0), d.message)
+                        })
                         .collect::<Vec<_>>()
                         .join("; ")
                 },
                 errors.first().map(|d| d.line),
             );
             if errors.len() > 6 {
-                r.detail.push_str(&format!("; … +{} more", errors.len() - 6));
+                r.detail
+                    .push_str(&format!("; … +{} more", errors.len() - 6));
             }
             checks.push(r);
         }
@@ -360,21 +427,43 @@ pub fn run_checks(input: CheckInput<'_>) -> CheckReport {
     if let Some(code) = input.code {
         let introduced = duplicate_symbols(input.current, &after, input.path);
         checks.push(if introduced.is_empty() {
-            row("duplication", true, "adds nothing that is already there", None)
+            row(
+                "duplication",
+                true,
+                "adds nothing that is already there",
+                None,
+            )
         } else {
             row(
                 "duplication",
                 false,
                 introduced
                     .iter()
-                    .map(|s| format!("{} `{}` would be defined {}× (lines {})", s.kind, s.name, s.after, s.lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(", ")))
+                    .map(|s| {
+                        format!(
+                            "{} `{}` would be defined {}× (lines {})",
+                            s.kind,
+                            s.name,
+                            s.after,
+                            s.lines
+                                .iter()
+                                .map(|l| l.to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("; "),
                 introduced.first().and_then(|s| s.lines.first().copied()),
             )
         });
         if let Some((a, b)) = block_exists_elsewhere(input.current, code, input.replace) {
-            checks.push(row("duplication", false, format!("this block is already in the file at lines {a}-{b}"), Some(a)));
+            checks.push(row(
+                "duplication",
+                false,
+                format!("this block is already in the file at lines {a}-{b}"),
+                Some(a),
+            ));
         }
     } else {
         let dups = existing_duplicates(input.current, input.path);
@@ -386,13 +475,26 @@ pub fn run_checks(input: CheckInput<'_>) -> CheckReport {
             } else {
                 format!(
                     "already defined more than once: {}",
-                    dups.iter().take(5).map(|(n, l)| format!("{n} (lines {})", l.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join("; ")
+                    dups.iter()
+                        .take(5)
+                        .map(|(n, l)| format!(
+                            "{n} (lines {})",
+                            l.iter()
+                                .map(|x| x.to_string())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ))
+                        .collect::<Vec<_>>()
+                        .join("; ")
                 )
             },
             dups.first().and_then(|(_, l)| l.first().copied()),
         );
         if !dups.is_empty() {
-            advisories.push(format!("{} name(s) are defined more than once in this file already.", dups.len()));
+            advisories.push(format!(
+                "{} name(s) are defined more than once in this file already.",
+                dups.len()
+            ));
             r.skipped = false;
         }
         checks.push(r);
@@ -402,7 +504,11 @@ pub fn run_checks(input: CheckInput<'_>) -> CheckReport {
         checks.push(evaluate_constraint(&c, subject));
     }
 
-    let query = format!("{}\n{}", input.path, subject.chars().take(300).collect::<String>());
+    let query = format!(
+        "{}\n{}",
+        input.path,
+        subject.chars().take(300).collect::<String>()
+    );
     let recalled = with_memory(|m| {
         m.search(
             &query,
@@ -424,14 +530,31 @@ pub fn run_checks(input: CheckInput<'_>) -> CheckReport {
         .filter(|r| r.files.is_some() && rule_applies_to(r, input.path))
         .collect();
     let mut seen: Vec<String> = Vec::new();
-    for rule in scoped.iter().chain(recalled.iter().filter_map(|h| rule_from_entry(&h.entry)).filter(|r| rule_applies_to(r, input.path)).collect::<Vec<_>>().iter()) {
+    for rule in scoped.iter().chain(
+        recalled
+            .iter()
+            .filter_map(|h| rule_from_entry(&h.entry))
+            .filter(|r| rule_applies_to(r, input.path))
+            .collect::<Vec<_>>()
+            .iter(),
+    ) {
         if seen.contains(&rule.id) {
             continue;
         }
         seen.push(rule.id.clone());
         match rule_violation(rule, subject) {
-            Some((line, message)) => checks.push(row("rule", false, format!("\"{}\": {message}", rule.content), line)),
-            None => checks.push(row("rule", true, format!("\"{}\" holds", rule.content), None)),
+            Some((line, message)) => checks.push(row(
+                "rule",
+                false,
+                format!("\"{}\": {message}", rule.content),
+                line,
+            )),
+            None => checks.push(row(
+                "rule",
+                true,
+                format!("\"{}\" holds", rule.content),
+                None,
+            )),
         }
     }
     for hit in &recalled {
@@ -441,14 +564,24 @@ pub fn run_checks(input: CheckInput<'_>) -> CheckReport {
     }
 
     let failed = checks.iter().any(|c| !c.pass && !c.skipped);
-    CheckReport { verdict: if failed { "fail".into() } else { "pass".into() }, checks, advisories }
+    CheckReport {
+        verdict: if failed { "fail".into() } else { "pass".into() },
+        checks,
+        advisories,
+    }
 }
 
 /// Plain-text form for the MCP tool.
 pub fn report_text(path: &str, report: &CheckReport) -> String {
     let mut lines = vec![format!("check {path}: {}", report.verdict.to_uppercase())];
     for c in &report.checks {
-        let mark = if c.skipped { "–" } else if c.pass { "✓" } else { "✗" };
+        let mark = if c.skipped {
+            "–"
+        } else if c.pass {
+            "✓"
+        } else {
+            "✗"
+        };
         let at = c.line.map(|l| format!(" (line {l})")).unwrap_or_default();
         lines.push(format!("{mark} {}{at}: {}", c.check, c.detail));
     }

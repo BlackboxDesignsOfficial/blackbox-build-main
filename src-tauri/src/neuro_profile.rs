@@ -149,7 +149,10 @@ fn dependency_name(raw: &str) -> Option<String> {
         .next()?
         .trim()
         .to_ascii_lowercase();
-    let ok = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@/".contains(c));
+    let ok = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.@/".contains(c));
     ok.then_some(name)
 }
 
@@ -158,7 +161,9 @@ fn manifest_deps(file: &str, text: &str) -> Vec<String> {
     let mut out = Vec::new();
     match file {
         "package.json" => {
-            if let Ok(serde_json::Value::Object(root)) = serde_json::from_str::<serde_json::Value>(text) {
+            if let Ok(serde_json::Value::Object(root)) =
+                serde_json::from_str::<serde_json::Value>(text)
+            {
                 for section in ["dependencies", "devDependencies", "peerDependencies"] {
                     if let Some(serde_json::Value::Object(deps)) = root.get(section) {
                         out.extend(deps.keys().map(|k| k.to_ascii_lowercase()));
@@ -173,7 +178,8 @@ fn manifest_deps(file: &str, text: &str) -> Vec<String> {
                 let t = line.trim();
                 if t.starts_with('[') {
                     let header = t.trim_matches(['[', ']']).to_ascii_lowercase();
-                    in_deps = header.ends_with("dependencies") || header.ends_with("dev-dependencies");
+                    in_deps =
+                        header.ends_with("dependencies") || header.ends_with("dev-dependencies");
                     if let Some(dep) = header.strip_prefix("dependencies.") {
                         out.extend(dependency_name(dep));
                     }
@@ -234,12 +240,18 @@ pub fn fingerprint(root: &Path) -> Features {
     let mut deps: Vec<String> = Vec::new();
     let mut queue: VecDeque<(PathBuf, usize)> = VecDeque::from([(root.to_path_buf(), 0)]);
     while let Some((dir, depth)) = queue.pop_front() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut names: Vec<(String, PathBuf, bool)> = entries
             .flatten()
             .map(|e| {
                 let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
-                (e.file_name().to_string_lossy().into_owned(), e.path(), is_dir)
+                (
+                    e.file_name().to_string_lossy().into_owned(),
+                    e.path(),
+                    is_dir,
+                )
             })
             .collect();
         names.sort();
@@ -256,7 +268,9 @@ pub fn fingerprint(root: &Path) -> Features {
                 if SKIP_DIRS.contains(&lower.as_str()) {
                     continue;
                 }
-                if depth == 0 && features.keys().filter(|k| k.starts_with("dir:")).count() < MAX_DIRS {
+                if depth == 0
+                    && features.keys().filter(|k| k.starts_with("dir:")).count() < MAX_DIRS
+                {
                     features.insert(format!("dir:{lower}"), 0.2);
                 }
                 if depth < MAX_DEPTH {
@@ -270,7 +284,16 @@ pub fn fingerprint(root: &Path) -> Features {
                 break;
             }
             let lower = name.to_ascii_lowercase();
-            if depth <= 2 && matches!(lower.as_str(), "package.json" | "cargo.toml" | "requirements.txt" | "pyproject.toml" | "go.mod") {
+            if depth <= 2
+                && matches!(
+                    lower.as_str(),
+                    "package.json"
+                        | "cargo.toml"
+                        | "requirements.txt"
+                        | "pyproject.toml"
+                        | "go.mod"
+                )
+            {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     deps.extend(manifest_deps(&lower, &text));
                 }
@@ -352,7 +375,10 @@ fn store_file() -> PathBuf {
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 struct Cache {
@@ -366,7 +392,9 @@ static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 fn with_cache<R>(f: impl FnOnce(&mut Cache) -> R) -> R {
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    let mtime = std::fs::metadata(store_file()).and_then(|m| m.modified()).ok();
+    let mtime = std::fs::metadata(store_file())
+        .and_then(|m| m.modified())
+        .ok();
     let reload = guard.as_ref().is_none_or(|c| c.mtime != mtime);
     if reload {
         let file = std::fs::read_to_string(store_file())
@@ -385,7 +413,9 @@ fn save(cache: &mut Cache) {
         let _ = std::fs::create_dir_all(dir);
     }
     cache.file.version = 1;
-    let Ok(text) = serde_json::to_string_pretty(&cache.file) else { return };
+    let Ok(text) = serde_json::to_string_pretty(&cache.file) else {
+        return;
+    };
     let tmp = path.with_extension("json.tmp");
     if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, &path).is_ok() {
         cache.mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
@@ -413,9 +443,20 @@ pub fn observe_as(folder: &Path, key: &str) -> Option<Features> {
     let features = fingerprint(folder);
     with_cache(|c| {
         c.fresh.insert(shown.clone(), Instant::now());
-        let changed = c.file.projects.get(&key).is_none_or(|p| p.features != features || p.path != shown);
+        let changed = c
+            .file
+            .projects
+            .get(&key)
+            .is_none_or(|p| p.features != features || p.path != shown);
         if changed {
-            c.file.projects.insert(key.clone(), Profile { path: shown.clone(), features: features.clone(), updated: now_ms() });
+            c.file.projects.insert(
+                key.clone(),
+                Profile {
+                    path: shown.clone(),
+                    features: features.clone(),
+                    updated: now_ms(),
+                },
+            );
             save(c);
         }
     });
@@ -444,9 +485,13 @@ pub fn observe(path: &str) -> Option<String> {
 /// How much every other remembered project and training set resembles the
 /// project at `path` (0–1, keyed like memory: folder name or `pack:<name>`).
 pub fn similarities_for_path(path: &str) -> HashMap<String, f32> {
-    let Some(key) = observe(path) else { return HashMap::new() };
+    let Some(key) = observe(path) else {
+        return HashMap::new();
+    };
     with_cache(|c| {
-        let Some(me) = c.file.projects.get(&key) else { return HashMap::new() };
+        let Some(me) = c.file.projects.get(&key) else {
+            return HashMap::new();
+        };
         c.file
             .projects
             .iter()
@@ -505,13 +550,21 @@ mod tests {
     #[test]
     fn similar_projects_score_high_and_unrelated_ones_low() {
         let shop = temp("shop");
-        write(&shop, "package.json", r#"{"dependencies":{"react":"18","react-dom":"18"},"devDependencies":{"vite":"5","typescript":"5"}}"#);
+        write(
+            &shop,
+            "package.json",
+            r#"{"dependencies":{"react":"18","react-dom":"18"},"devDependencies":{"vite":"5","typescript":"5"}}"#,
+        );
         write(&shop, "src/App.tsx", "export {}");
         write(&shop, "src/cart.ts", "export {}");
         write(&shop, "src/styles.css", "a{}");
         write(&shop, "node_modules/react/index.js", "x");
         let admin = temp("admin");
-        write(&admin, "package.json", r#"{"dependencies":{"react":"18","react-dom":"18","zustand":"4"},"devDependencies":{"vite":"5"}}"#);
+        write(
+            &admin,
+            "package.json",
+            r#"{"dependencies":{"react":"18","react-dom":"18","zustand":"4"},"devDependencies":{"vite":"5"}}"#,
+        );
         write(&admin, "src/main.tsx", "export {}");
         write(&admin, "src/users.ts", "export {}");
         let game = temp("game");
@@ -520,9 +573,18 @@ mod tests {
         write(&game, "assets/player.png", "png");
 
         let (a, b, c) = (fingerprint(&shop), fingerprint(&admin), fingerprint(&game));
-        assert!(a.contains_key("fw:react") && a.contains_key("fw:vite") && a.contains_key("lang:typescript"));
-        assert!(!a.keys().any(|k| k.contains("node_modules")), "build folders are skipped");
-        assert!(c.contains_key("fw:bevy") && c.contains_key("dep:serde") && c.contains_key("lang:rust"));
+        assert!(
+            a.contains_key("fw:react")
+                && a.contains_key("fw:vite")
+                && a.contains_key("lang:typescript")
+        );
+        assert!(
+            !a.keys().any(|k| k.contains("node_modules")),
+            "build folders are skipped"
+        );
+        assert!(
+            c.contains_key("fw:bevy") && c.contains_key("dep:serde") && c.contains_key("lang:rust")
+        );
         let near = similarity(&a, &b);
         let far = similarity(&a, &c);
         assert!(near > 0.5, "{near}");
@@ -535,9 +597,27 @@ mod tests {
 
     #[test]
     fn manifests_and_markers_name_the_stack() {
-        assert_eq!(manifest_deps("requirements.txt", "Flask>=2\n# c\npygame==2.5\n-r other.txt\n"), vec!["flask", "pygame"]);
-        assert_eq!(manifest_deps("pyproject.toml", "[project]\ndependencies = [\n  \"fastapi>=0.1\",\n  \"numpy\"\n]\n"), vec!["fastapi", "numpy"]);
-        assert_eq!(manifest_deps("go.mod", "module x\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.9.1\n)\n"), vec!["gin"]);
+        assert_eq!(
+            manifest_deps(
+                "requirements.txt",
+                "Flask>=2\n# c\npygame==2.5\n-r other.txt\n"
+            ),
+            vec!["flask", "pygame"]
+        );
+        assert_eq!(
+            manifest_deps(
+                "pyproject.toml",
+                "[project]\ndependencies = [\n  \"fastapi>=0.1\",\n  \"numpy\"\n]\n"
+            ),
+            vec!["fastapi", "numpy"]
+        );
+        assert_eq!(
+            manifest_deps(
+                "go.mod",
+                "module x\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.9.1\n)\n"
+            ),
+            vec!["gin"]
+        );
         assert_eq!(marker("project.godot"), Some("engine:godot"));
         assert_eq!(marker("CLEO"), Some("engine:gta-cleo"));
         assert_eq!(marker("Tables.CT"), Some("engine:cheat-engine"));
@@ -547,7 +627,9 @@ mod tests {
     fn other_projects_count_by_resemblance() {
         assert!(cross_project_factor("solution", 1.0, false) > 1.15);
         assert!(cross_project_factor("solution", 0.0, false) < 0.75);
-        assert!(cross_project_factor("rule", 0.0, false) > cross_project_factor("solution", 0.0, false));
+        assert!(
+            cross_project_factor("rule", 0.0, false) > cross_project_factor("solution", 0.0, false)
+        );
         assert!((cross_project_factor("insight", 0.5, true) - 1.025).abs() < 1e-9);
     }
 }
