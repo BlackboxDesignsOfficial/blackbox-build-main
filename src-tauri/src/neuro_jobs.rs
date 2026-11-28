@@ -427,8 +427,8 @@ fn powershell_script(command: &str, legacy: bool) -> String {
          $OutputEncoding=$bbUtf8\n\
          $global:LASTEXITCODE=$null\n",
     );
-    match split_chain(command).filter(|_| legacy) {
-        Some(parts) => {
+    match split_chain(command) {
+        Some(parts) if legacy => {
             for (link, part) in parts {
                 match link {
                     Chain::First => s.push_str(&format!("{part}\n$bbChain=$?\n")),
@@ -442,6 +442,18 @@ fn powershell_script(command: &str, legacy: bool) -> String {
             }
             s.push_str(
                 "if ($bbChain) { exit 0 }\n\
+                 if ($null -ne $global:LASTEXITCODE -and $global:LASTEXITCODE -ne 0) { exit $global:LASTEXITCODE }\n\
+                 exit 1\n",
+            );
+        }
+        // PowerShell 7 runs the chain itself. Its result is the last pipeline's
+        // $? (a cmdlet that recovers, as in "|| echo ok", leaves the failed
+        // native exit code behind in $LASTEXITCODE), so success is checked first.
+        Some(_) => {
+            s.push_str(command);
+            s.push_str(
+                "\n$bbOk=$?\n\
+                 if ($bbOk) { exit 0 }\n\
                  if ($null -ne $global:LASTEXITCODE -and $global:LASTEXITCODE -ne 0) { exit $global:LASTEXITCODE }\n\
                  exit 1\n",
             );
@@ -1397,6 +1409,13 @@ mod tests {
             modern.contains("npm run build && npm test\n$bbOk=$?"),
             "{modern}"
         );
+        // pwsh: a chain that recovers succeeds even with a native failure before it.
+        assert!(
+            modern.contains("$bbOk=$?\nif ($bbOk) { exit 0 }"),
+            "{modern}"
+        );
+        let plain = powershell_script("npm test", false);
+        assert!(!plain.contains("if ($bbOk) { exit 0 }"), "{plain}");
     }
 
     #[test]
