@@ -1,0 +1,555 @@
+{
+  "name": "html5-css3",
+  "title": "HTML5 & CSS3 knowledge pack",
+  "source": "HTML5 and CSS3 All-in-One For Dummies, 3rd Edition (Andy Harris)",
+  "version": 1,
+  "note": "Sentences are written to be recalled by BM25, so they name the tags, properties and symptoms a model would actually query with. A rule carrying metadata.pattern + metadata.polarity is enforced by html_lint and by symbolic_verify; everything else is recalled as advice. Entries marked corrected: true depart from the book on purpose — the book is 2013 and the spec moved.",
+  "entries": [
+    {
+      "id": "html-doctype",
+      "type": "rule",
+      "content": "Every HTML5 page opens with <!DOCTYPE html> on the first line. Without a doctype the browser drops into quirks mode and the box model, widths and margins stop behaving the way the CSS says.",
+      "tags": ["html", "foundations", "validation", "doctype"],
+      "metadata": { "source": "Sound HTML Foundations; It's All About Validation", "scope": "html", "severity": "error", "appliesTo": "document", "fix": "Put <!DOCTYPE html> on line 1, above <html>." }
+    },
+    {
+      "id": "html-lang",
+      "type": "rule",
+      "content": "The html element declares its language: <html lang=\"en-US\">. HTML5 expects it and screen readers and translation tools use it.",
+      "tags": ["html", "foundations", "accessibility", "lang"],
+      "metadata": { "source": "Meeting Your New Friends, the Tags", "scope": "html", "severity": "warning", "appliesTo": "document", "fix": "<html lang=\"en-US\">" }
+    },
+    {
+      "id": "html-charset",
+      "type": "rule",
+      "content": "<meta charset=\"UTF-8\"> goes first inside head. Miss it and curly quotes, em dashes and accented characters render as mojibake.",
+      "tags": ["html", "foundations", "meta", "charset", "encoding"],
+      "metadata": { "source": "It's All About Validation — Setting the character set", "scope": "html", "severity": "error", "appliesTo": "document", "fix": "<meta charset=\"UTF-8\"> as the first child of <head>." }
+    },
+    {
+      "id": "html-title",
+      "type": "rule",
+      "content": "Every document needs a non-empty <title> in the head. It is the browser tab, the bookmark name and what search engines print.",
+      "tags": ["html", "foundations", "title", "seo"],
+      "metadata": { "source": "Meeting Your New Friends, the Tags", "scope": "html", "severity": "error", "appliesTo": "document" }
+    },
+    {
+      "id": "html-lowercase",
+      "type": "pattern",
+      "content": "Tags and attributes are written in lowercase. Uppercase was once allowed and is no longer recommended; <!DOCTYPE html> is the one conventional exception.",
+      "tags": ["html", "style", "conventions"],
+      "metadata": { "source": "A few notes about the basic page" }
+    },
+    {
+      "id": "html-semantic-not-visual",
+      "type": "pattern",
+      "content": "HTML describes what content means, not how it looks. Choose the tag for the meaning (h1 for the headline, p for a paragraph, em for emphasis) and let CSS decide the appearance. Picking h3 because 'it looks smaller' is the mistake this separation exists to prevent.",
+      "tags": ["html", "semantics", "css", "foundations"],
+      "metadata": { "source": "Understanding the HTML in the Basic Page" }
+    },
+    {
+      "id": "html-heading-order",
+      "type": "rule",
+      "content": "Heading levels signal relative importance, not sequence. h1 then h2 then h3 down the page 'because it is the third headline' is wrong; nest them the way a newspaper nests a headline and its subheads, and do not skip a level on the way down.",
+      "tags": ["html", "headings", "semantics", "accessibility"],
+      "metadata": { "source": "Meeting Your New Friends, the Tags", "scope": "html", "severity": "advice" }
+    },
+    {
+      "id": "html-whitespace-ignored",
+      "type": "lesson",
+      "content": "Carriage returns and runs of spaces in the source collapse to a single space on the page. Spacing comes from CSS margin and padding, never from typing blank lines or repeating &nbsp;.",
+      "tags": ["html", "whitespace", "css", "spacing"],
+      "metadata": { "source": "A few notes about the basic page" }
+    },
+    {
+      "id": "html-p-is-a-container",
+      "type": "rule",
+      "content": "<p> opens a paragraph and </p> closes it. A bare <p> used as a carriage return is an old habit that breaks styling, because there is then no element to target.",
+      "tags": ["html", "paragraph", "structure"],
+      "metadata": { "source": "Meeting Your New Friends, the Tags", "scope": "html", "severity": "advice" }
+    },
+    {
+      "id": "html-validate-first",
+      "type": "rule",
+      "content": "Validate the markup before debugging the CSS or the JavaScript. Most 'the layout is mysteriously broken' bugs are one unclosed tag, and a validator finds it in a second. Fix the first reported error and re-run — one bad tag cascades into dozens of downstream complaints.",
+      "tags": ["html", "validation", "debugging", "workflow"],
+      "metadata": { "source": "It's All About Validation — Validating Your Page" }
+    },
+    {
+      "id": "html-nesting-order",
+      "type": "rule",
+      "content": "Tags nest, they do not overlap. <strong><em>text</em></strong> is right; <strong><em>text</strong></em> is not, and browsers recover from it differently, so the page looks fine in one and wrong in another.",
+      "tags": ["html", "nesting", "validation", "structure"],
+      "metadata": { "source": "It's All About Validation", "scope": "html", "severity": "error" }
+    },
+    {
+      "id": "html-void-elements",
+      "type": "pattern",
+      "content": "Void elements — img, br, hr, input, meta, link, source — have no closing tag and need no self-closing slash in HTML5. <br> is correct; </br> is not.",
+      "tags": ["html", "void", "tags", "syntax"],
+      "metadata": { "source": "It's All About Validation" }
+    },
+    {
+      "id": "html-no-center-font",
+      "type": "rule",
+      "content": "The presentational tags are gone: center, font, big, strike, marquee, blink and the align/bgcolor attributes. They are obsolete, they fail validation, and each has a one-line CSS replacement.",
+      "tags": ["html", "obsolete", "css", "validation"],
+      "metadata": { "source": "The death of the font tag; Somebody Stop the HTML Madness!", "scope": "html", "severity": "error", "pattern": "<\\s*(center|font|big|strike|marquee|blink)\\b", "polarity": "absent", "fix": "text-align: center, font-family/font-size, text-decoration: line-through — in CSS, not in the markup." }
+    },
+    {
+      "id": "html-no-presentational-attributes",
+      "type": "rule",
+      "content": "align, bgcolor, border, cellpadding, cellspacing and width as HTML attributes are presentation in the markup. Move them to CSS, where a single rule covers every table on the site.",
+      "tags": ["html", "obsolete", "css", "tables"],
+      "metadata": { "source": "Somebody Stop the HTML Madness!", "scope": "html", "severity": "warning", "pattern": "<[a-z][a-z0-9]*[^>]*\\s(?:bgcolor|cellpadding|cellspacing|valign)\\s*=", "polarity": "absent" }
+    },
+    {
+      "id": "html-no-table-layout",
+      "type": "rule",
+      "content": "Tables are for tabular data, never for page layout. Layout tables were rejected as a layout mechanism long ago: they wreck screen readers, resist responsive design and are painful to restyle.",
+      "tags": ["html", "tables", "layout", "accessibility"],
+      "metadata": { "source": "Avoiding Old-School Layout Pitfalls", "scope": "html", "severity": "advice" }
+    },
+    {
+      "id": "html-table-structure",
+      "type": "pattern",
+      "content": "A data table gets a <caption>, a <thead> with <th scope=\"col\"> headers and a <tbody> of <td> cells. Headers make the table readable aloud and give CSS something to style.",
+      "tags": ["html", "tables", "accessibility", "semantics"],
+      "metadata": { "source": "Building Tables" }
+    },
+    {
+      "id": "html-list-choice",
+      "type": "pattern",
+      "content": "ul for items whose order does not matter, ol when it does, dl for term-and-definition pairs. Navigation menus are lists of links — mark them up as ul and style the bullets away with list-style-type: none.",
+      "tags": ["html", "lists", "navigation", "semantics"],
+      "metadata": { "source": "Making a List and Checking It Twice; Making Lists of Links" }
+    },
+    {
+      "id": "html-relative-links",
+      "type": "rule",
+      "content": "Use relative references for pages inside your own site and absolute URLs only for other sites. Relative links survive moving the site to a server, renaming the folder and working offline; absolute file:/// paths do not.",
+      "tags": ["html", "links", "href", "paths"],
+      "metadata": { "source": "Working with Absolute and Relative References", "scope": "html", "severity": "warning", "pattern": "(?:href|src)\\s*=\\s*[\"']file:///", "polarity": "absent", "fix": "Link relative to the current page: href=\"pages/about.html\", or \"../index.html\" to go up a folder." }
+    },
+    {
+      "id": "html-img-alt",
+      "type": "rule",
+      "content": "Every img carries an alt attribute. It is what a screen reader announces, what shows when the image 404s, and it is required for validation. A decorative image gets alt=\"\" — empty, not missing.",
+      "tags": ["html", "images", "alt", "accessibility", "validation"],
+      "metadata": { "source": "Adding Images to Your Pages", "scope": "html", "severity": "error", "fix": "<img src=\"cat.png\" alt=\"A ginger cat asleep on a keyboard\">" }
+    },
+    {
+      "id": "html-image-format",
+      "type": "pattern",
+      "content": "Pick the format by the picture: JPG for photographs, PNG for anything with flat colour, text or transparency, GIF only for small animations, SVG for logos and icons that must scale. Resize the file itself rather than letting width and height shrink a 4000-pixel photo in the browser.",
+      "tags": ["images", "jpg", "png", "gif", "svg", "performance"],
+      "metadata": { "source": "Choosing an Image Format; Manipulating Your Images" }
+    },
+    {
+      "id": "html-media-fallback",
+      "type": "pattern",
+      "content": "audio and video take multiple <source> children so different browsers each find a codec they support, plus text between the tags as the fallback for browsers that support neither. Add the controls attribute unless you are supplying your own.",
+      "tags": ["html", "audio", "video", "media", "fallback"],
+      "metadata": { "source": "Working with Audio" }
+    },
+    {
+      "id": "form-labels",
+      "type": "rule",
+      "content": "Every input gets a <label for=\"fieldId\"> matching the input's id. Clicking the label then focuses the field, and screen readers announce the right question. A label wrapping the input works too, but the for/id pair is what survives restyling.",
+      "tags": ["html", "forms", "labels", "accessibility"],
+      "metadata": { "source": "You Have Great Form", "scope": "html", "severity": "warning" }
+    },
+    {
+      "id": "form-name-attribute",
+      "type": "rule",
+      "content": "A form field needs a name attribute to be submitted — id is for CSS and JavaScript, name is what the server receives. A field with only an id sends nothing and the bug looks like a broken server.",
+      "tags": ["html", "forms", "name", "id", "submission"],
+      "metadata": { "source": "Sending Data to a PHP Program", "scope": "html", "severity": "warning" }
+    },
+    {
+      "id": "form-fieldset",
+      "type": "pattern",
+      "content": "Group related fields in a <fieldset> with a <legend>. It gives the group a name, a natural border to style, and a container to hang the form's layout CSS on.",
+      "tags": ["html", "forms", "fieldset", "layout"],
+      "metadata": { "source": "You Have Great Form" }
+    },
+    {
+      "id": "form-html5-input-types",
+      "type": "pattern",
+      "content": "HTML5 input types do validation and keyboard selection for free: email, url, tel, number, range, date, time, datetime-local, month, week, color, search. An old browser that does not know a type falls back to a plain text field, so they are safe to use everywhere.",
+      "tags": ["html", "forms", "input", "html5", "validation"],
+      "metadata": { "source": "New Form Input Types" }
+    },
+    {
+      "id": "form-validation-css",
+      "type": "pattern",
+      "content": "Browser validation is free styling: mark fields required, use the typed inputs, then style :required and :invalid in CSS. No JavaScript and no email regex needed — the regex for each input type is already built in. Add pattern=\"...\" for a format the built-ins do not cover, and novalidate to switch a field off.",
+      "tags": ["css", "forms", "validation", "pseudo-class", "html5"],
+      "metadata": { "source": "New HTML5/CSS3 Tricks for Validation" }
+    },
+    {
+      "id": "form-date-format",
+      "type": "lesson",
+      "content": "input type=\"date\" always hands back yyyy-mm-dd and type=\"time\" hands back hh:mm in 24-hour form, however the browser chose to display the picker. Parse that, not what the user appears to have typed.",
+      "tags": ["html", "forms", "date", "time", "parsing"],
+      "metadata": { "source": "Managing date and time data" }
+    },
+    {
+      "id": "form-datetime-obsolete",
+      "type": "lesson",
+      "content": "The book's input type=\"datetime\" was dropped from the spec. Use datetime-local, or a separate date field and time field.",
+      "tags": ["html", "forms", "datetime", "obsolete", "corrected"],
+      "metadata": { "source": "New Form Input Types (corrected — type=datetime was removed after publication)", "corrected": true, "scope": "html", "severity": "warning", "pattern": "type\\s*=\\s*[\"']datetime[\"']", "polarity": "absent", "fix": "type=\"datetime-local\"" }
+    },
+    {
+      "id": "form-radio-name",
+      "type": "rule",
+      "content": "Radio buttons in one group share a single name and differ by value. Give them different names and every button becomes independently checkable, which is the commonest radio-button bug there is.",
+      "tags": ["html", "forms", "radio", "name"],
+      "metadata": { "source": "Creating radio buttons", "scope": "html", "severity": "error" }
+    },
+    {
+      "id": "form-button-type",
+      "type": "rule",
+      "content": "A <button> inside a form submits by default. Any button that runs JavaScript instead needs type=\"button\", or the page reloads and the result flashes past.",
+      "tags": ["html", "forms", "button", "submit", "javascript"],
+      "metadata": { "source": "Introducing the <button> tag; Pressing Your Buttons", "scope": "html", "severity": "warning" }
+    },
+    {
+      "id": "form-method-choice",
+      "type": "pattern",
+      "content": "method=\"get\" puts the data in the URL: bookmarkable, cacheable, fine for searches and limited in length. method=\"post\" puts it in the request body: for anything long, private or that changes data.",
+      "tags": ["html", "forms", "get", "post", "server"],
+      "metadata": { "source": "Choosing the Method of Your Madness" }
+    },
+    {
+      "id": "css-separate-style",
+      "type": "rule",
+      "content": "Keep style out of the markup. One external stylesheet linked from every page beats a <style> block per page, which beats a style attribute per element. Inline style attributes are the hardest thing in a page to override and the first thing to remove when a colour refuses to change.",
+      "tags": ["css", "style", "separation", "maintenance"],
+      "metadata": { "source": "Managing Levels of Style", "scope": "html", "severity": "advice", "pattern": "<[a-z][a-z0-9]*[^>]*\\sstyle\\s*=", "polarity": "absent", "fix": "Move the declarations into a class in the stylesheet." }
+    },
+    {
+      "id": "css-three-levels",
+      "type": "pattern",
+      "content": "CSS has three levels and they stack: local (a style attribute on one element), page (a <style> block in the head), and external (a linked .css file). The most local wins, so a stylesheet can set the site's look and one page can override a single rule.",
+      "tags": ["css", "cascade", "levels", "stylesheet"],
+      "metadata": { "source": "Levels of CSS — Managing Levels of Style" }
+    },
+    {
+      "id": "css-cascade-order",
+      "type": "rule",
+      "content": "When two rules touch the same property the winner is decided by specificity first (an id beats a class beats a tag), then by source order — the later rule wins a tie. If a rule 'does not work', the usual cause is a more specific selector elsewhere, not a typo.",
+      "tags": ["css", "cascade", "specificity", "debugging"],
+      "metadata": { "source": "Understanding the Cascading Part of Cascading Style Sheets" }
+    },
+    {
+      "id": "css-important-smell",
+      "type": "lesson",
+      "content": "Reaching for !important means the specificity is fighting you. Fix the selector instead; a stylesheet full of !important has no cascade left to use when the next exception arrives.",
+      "tags": ["css", "important", "specificity", "maintenance"],
+      "metadata": { "source": "Understanding the Cascading Part of Cascading Style Sheets", "scope": "css", "severity": "advice", "pattern": "!\\s*important", "polarity": "absent" }
+    },
+    {
+      "id": "css-selector-kinds",
+      "type": "pattern",
+      "content": "Style by tag name for a site-wide default, by class (.warning, reusable, as many per page as you like) for a repeated look, and by id (#header, exactly one per page) for a unique element. Contextual selectors — nav li a — style an element only where it appears inside another.",
+      "tags": ["css", "selectors", "class", "id", "contextual"],
+      "metadata": { "source": "Selectors: Coding with Class and Style; Selecting in Context" }
+    },
+    {
+      "id": "css-id-unique",
+      "type": "rule",
+      "content": "An id appears once per page. Duplicated ids break getElementById, break the #anchor fragment link and fail validation — use a class when more than one element needs the same treatment.",
+      "tags": ["css", "html", "id", "class", "validation"],
+      "metadata": { "source": "Defining Classes", "scope": "html", "severity": "error" }
+    },
+    {
+      "id": "css-link-pseudo-order",
+      "type": "rule",
+      "content": "Link pseudo-classes must be written in the order link, visited, hover, active — LoVe/HAte. Out of order, later rules of equal specificity silently swallow the earlier ones and hover appears to do nothing.",
+      "tags": ["css", "links", "pseudo-class", "hover", "order"],
+      "metadata": { "source": "Using Pseudo-Classes to Style Links" }
+    },
+    {
+      "id": "css-div-span",
+      "type": "pattern",
+      "content": "div is a block-level box for a section of the page; span is an inline box for a run of text inside a paragraph. Use them when no meaningful tag fits — and prefer the semantic tag when one does.",
+      "tags": ["css", "html", "div", "span", "block", "inline"],
+      "metadata": { "source": "Introducing div and span" }
+    },
+    {
+      "id": "css-em-strong",
+      "type": "pattern",
+      "content": "em and strong carry meaning — emphasis and strong emphasis — and are then free to look like anything CSS says. i and b describe appearance only, which is why em and strong are preferred.",
+      "tags": ["html", "css", "em", "strong", "semantics"],
+      "metadata": { "source": "Using Emphasis and Strong Emphasis; Modifying the Display of em and strong" }
+    },
+    {
+      "id": "css-box-model",
+      "type": "pattern",
+      "content": "Every block element is a box of four layers: content, then padding inside the border, then the border, then margin outside it. Padding is inside the background colour, margin is outside it — that difference is what makes a space look right or wrong.",
+      "tags": ["css", "box-model", "margin", "padding", "border", "layout"],
+      "metadata": { "source": "Introducing the Box Model — Border, margin, and padding" }
+    },
+    {
+      "id": "css-block-vs-inline",
+      "type": "pattern",
+      "content": "Block-level elements (div, p, h1-h6, section) claim the full width of their parent and stack downward. Inline elements (a, span, em, img) sit next to each other and wrap like words. Width, height and vertical margins do not apply to an inline element — set display: inline-block or display: block first.",
+      "tags": ["css", "display", "block", "inline", "layout"],
+      "metadata": { "source": "Introducing the Box Model" }
+    },
+    {
+      "id": "css-center-block",
+      "type": "rule",
+      "content": "To centre a block element give it a width and margin-left: auto; margin-right: auto. text-align: center centres the text inside a box, not the box itself — using it to centre a div is the classic mix-up.",
+      "tags": ["css", "centering", "margin", "auto", "layout"],
+      "metadata": { "source": "Positioning elements with margins and padding" }
+    },
+    {
+      "id": "css-percentages-are-of-parent",
+      "type": "lesson",
+      "content": "A percentage width, margin or padding is a percentage of the parent element, not of the window. A child at width: 100% inside a padded parent is the reason content keeps overflowing by exactly the padding.",
+      "tags": ["css", "percentage", "width", "parent", "overflow"],
+      "metadata": { "source": "Positioning elements with margins and padding" }
+    },
+    {
+      "id": "css-border-box",
+      "type": "pattern",
+      "content": "With box-sizing: border-box a declared width includes the padding and border, so two 50% columns with padding still fit side by side. Setting it on * at the top of the stylesheet removes most width arithmetic from float and flex layouts.",
+      "tags": ["css", "box-sizing", "border-box", "width", "layout", "corrected"],
+      "metadata": { "source": "Introducing the Box Model (added — box-sizing is the modern fix for the width arithmetic the book does by hand)", "corrected": true }
+    },
+    {
+      "id": "css-border-shorthand",
+      "type": "pattern",
+      "content": "border takes width, style and colour in one declaration — border: 1px solid black — and a border with no style set is invisible whatever its width and colour. border-radius rounds the corners; box-shadow takes x, y, blur and colour.",
+      "tags": ["css", "border", "border-radius", "box-shadow", "shorthand"],
+      "metadata": { "source": "Joining the Border Patrol; New CSS3 Border Techniques" }
+    },
+    {
+      "id": "css-background-shorthand",
+      "type": "pattern",
+      "content": "background-image with background-repeat, background-position and background-size controls a background picture; background-repeat: no-repeat plus background-size: cover is the usual hero image. Always pair a background image with a background-color that keeps the text readable if the image fails.",
+      "tags": ["css", "background", "background-image", "background-size"],
+      "metadata": { "source": "Changing the Background Image; Manipulating Background Images" }
+    },
+    {
+      "id": "css-colour-notation",
+      "type": "pattern",
+      "content": "Colours come as a keyword (red), hex (#ff00ff, or #f0f for the short form), rgb()/rgba() where the fourth value is opacity, or hsl()/hsla() where hue is 0-360 and saturation and lightness are percentages. HSL is the one to reach for when building a scheme, because a matching set is a hue rotation away.",
+      "tags": ["css", "color", "hex", "rgb", "hsl", "opacity"],
+      "metadata": { "source": "Specifying Colors in CSS; Creating Your Own Color Scheme" }
+    },
+    {
+      "id": "css-contrast",
+      "type": "rule",
+      "content": "Set colour and background-color together, never one alone — a page that only sets colour breaks on a dark browser default. Keep the contrast high enough to read: pale grey on white is a design that only works on the designer's monitor.",
+      "tags": ["css", "color", "contrast", "accessibility"],
+      "metadata": { "source": "Choosing Your Colors" }
+    },
+    {
+      "id": "css-font-stack",
+      "type": "rule",
+      "content": "font-family is a list, in order of preference, ending in a generic family: font-family: Georgia, 'Times New Roman', serif. The browser walks the list until it finds a font the machine actually has, and the generic at the end guarantees a sane result.",
+      "tags": ["css", "font", "font-family", "typography", "fallback"],
+      "metadata": { "source": "Setting the Font Family; The Curse of Web-Based Fonts" }
+    },
+    {
+      "id": "css-font-size-units",
+      "type": "pattern",
+      "content": "Size text in em or rem, not px, so it scales with the user's own font setting: 1em is the parent's size, 1rem the root's. pt belongs in print stylesheets only. Nested ems multiply — two nested 1.5em elements land at 2.25 times the base.",
+      "tags": ["css", "font-size", "em", "rem", "px", "units"],
+      "metadata": { "source": "Specifying the Font Size" }
+    },
+    {
+      "id": "css-float-needs-width",
+      "type": "rule",
+      "content": "A floated block-level element needs an explicit width. Without one it stretches to the full width of its parent and the float does nothing visible — the single most common reason a float layout 'does not float'.",
+      "tags": ["css", "float", "width", "layout", "debugging"],
+      "metadata": { "source": "Using Float with Block-Level Elements" }
+    },
+    {
+      "id": "css-float-clear",
+      "type": "rule",
+      "content": "Floated elements are taken out of the normal flow, so the parent collapses to zero height and the footer slides up under the columns. clear: both on the element that must come after the floats — typically the footer — puts it back where it belongs.",
+      "tags": ["css", "float", "clear", "layout", "footer", "collapse"],
+      "metadata": { "source": "Introducing the Floating Layout Mechanism; Building Floating Page Layouts" }
+    },
+    {
+      "id": "css-float-source-order",
+      "type": "lesson",
+      "content": "In a float layout the order of the elements in the HTML decides where they land, so the markup has to be written in visual order. That coupling between source order and appearance is exactly what flexbox and grid were invented to break.",
+      "tags": ["css", "float", "source-order", "layout", "flexbox"],
+      "metadata": { "source": "Flexible Box Layout Model" }
+    },
+    {
+      "id": "css-fixed-width-centered",
+      "type": "pattern",
+      "content": "The fixed-width centred layout: an outer div at a set width with margin-left and margin-right auto, holding the floated columns. It keeps line lengths readable on a wide monitor, which a full-width layout does not.",
+      "tags": ["css", "layout", "fixed-width", "centering", "float"],
+      "metadata": { "source": "Building a Centered Fixed-Width Layout" }
+    },
+    {
+      "id": "css-flexbox-modern",
+      "type": "rule",
+      "content": "The book's flexbox — display: box with box-orient and box-flex — is the 2009 draft and no current browser implements it. The shipped syntax is display: flex on the container with flex-direction, justify-content, align-items and gap, and flex: 1 on the children. Write that instead.",
+      "tags": ["css", "flexbox", "flex", "layout", "obsolete", "corrected"],
+      "metadata": { "source": "Flexible Box Layout Model (corrected — the draft syntax in the book was replaced by the final spec)", "corrected": true, "scope": "css", "severity": "error", "pattern": "display\\s*:\\s*(?:-webkit-|-moz-)?box\\b|box-(?:flex|orient|pack|align)\\s*:", "polarity": "absent", "fix": "display: flex; flex-direction: row; and flex: 1 on the children." }
+    },
+    {
+      "id": "css-flex-when",
+      "type": "pattern",
+      "content": "Reach for flexbox for one-dimensional arrangements — a row of cards, a navigation bar, centring a box in its parent — and for grid when rows and columns both matter. Float is now for what it was named after: text wrapping around an image.",
+      "tags": ["css", "flexbox", "grid", "float", "layout", "corrected"],
+      "metadata": { "source": "Flexible Box Layout Model (extended — grid postdates the book)", "corrected": true }
+    },
+    {
+      "id": "css-absolute-positioning",
+      "type": "rule",
+      "content": "position: absolute measures from the nearest ancestor that is itself positioned, and from the page when there is none. Setting position: relative on the container — with no offsets — is what makes an absolutely positioned child land inside it instead of in the corner of the window.",
+      "tags": ["css", "position", "absolute", "relative", "layout"],
+      "metadata": { "source": "Working with Absolute Positioning; Exploring Other Types of Positioning" }
+    },
+    {
+      "id": "css-absolute-is-rigid",
+      "type": "lesson",
+      "content": "An absolute layout means committing to the size and place of everything, and it does not adapt to a phone. Use it for the odd overlay, badge or canvas HUD, not for the page skeleton.",
+      "tags": ["css", "position", "absolute", "responsive", "layout"],
+      "metadata": { "source": "Building a Page Layout with Absolute Positioning; Flexible Box Layout Model" }
+    },
+    {
+      "id": "css-z-index",
+      "type": "rule",
+      "content": "z-index only applies to a positioned element — position relative, absolute or fixed. On a static element it is silently ignored, which is why 'the overlay will not come to the front' is usually a missing position, not too small a number.",
+      "tags": ["css", "z-index", "position", "stacking", "debugging"],
+      "metadata": { "source": "Managing z-index" }
+    },
+    {
+      "id": "css-list-menu",
+      "type": "pattern",
+      "content": "A horizontal menu is a ul with list-style-type: none, its li set to display: inline-block (or the ul to display: flex), and the a inside set to display: block so the whole button area is clickable — padding on an inline link leaves dead space around the text.",
+      "tags": ["css", "menu", "navigation", "lists", "inline-block"],
+      "metadata": { "source": "Building a Basic Menu System; Revisiting List Styles" }
+    },
+    {
+      "id": "css-viewport-meta",
+      "type": "rule",
+      "content": "A responsive page needs <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> in the head. Without it a phone pretends to be 980 pixels wide and zooms out, so the media queries never fire and the page looks like the desktop shrunk.",
+      "tags": ["html", "responsive", "viewport", "mobile", "media-query"],
+      "metadata": { "source": "Building a Responsive Site — Add a viewport", "scope": "html", "severity": "error", "fix": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" }
+    },
+    {
+      "id": "css-viewport-scalable",
+      "type": "lesson",
+      "content": "The book's viewport tag adds user-scalable=false. Leave it out — blocking pinch-zoom locks out anyone who needs to magnify the page. width=device-width, initial-scale=1 is the whole tag worth writing.",
+      "tags": ["html", "viewport", "accessibility", "mobile", "corrected"],
+      "metadata": { "source": "Building a Responsive Site (corrected — user-scalable=false is now considered an accessibility failure)", "corrected": true, "scope": "html", "severity": "warning", "pattern": "user-scalable\\s*=\\s*(?:no|false)", "polarity": "absent" }
+    },
+    {
+      "id": "css-media-query-placement",
+      "type": "rule",
+      "content": "@media blocks go at the end of the stylesheet, because they are exceptions to the rules above them and the cascade gives the last rule the tie. Inside one, override only what changes — the base rules still apply.",
+      "tags": ["css", "media-query", "responsive", "cascade"],
+      "metadata": { "source": "Building a Responsive Site — Specifying a media type" }
+    },
+    {
+      "id": "css-mobile-first",
+      "type": "pattern",
+      "content": "Write the small-screen layout as the base stylesheet and add complexity upward with min-width queries. It is less CSS than starting wide and tearing the layout down with max-width, and the phone — the slowest device — parses the least.",
+      "tags": ["css", "responsive", "mobile-first", "media-query", "corrected"],
+      "metadata": { "source": "Thinking in Mobile; Making Your Page Responsive (extended — mobile-first became the default practice after publication)", "corrected": true }
+    },
+    {
+      "id": "css-responsive-stack",
+      "type": "pattern",
+      "content": "The standard responsive move is to let multi-column layout collapse to a single column under the breakpoint: width: 100%, float: none, and hide or re-stack the sidebar. Test it by narrowing the window, not by imagining it.",
+      "tags": ["css", "responsive", "media-query", "columns", "float"],
+      "metadata": { "source": "Making Your Page Responsive" }
+    },
+    {
+      "id": "css-vendor-prefixes",
+      "type": "lesson",
+      "content": "The -moz- and -webkit- prefixed properties in the book were for browsers shipping a feature before the spec settled. Write the plain unprefixed property now; prefixed-only declarations are dead weight and some no longer do anything at all.",
+      "tags": ["css", "vendor-prefix", "webkit", "moz", "obsolete", "corrected"],
+      "metadata": { "source": "What's up with the -moz and -webkit stuff? (corrected — the features in question shipped unprefixed years ago)", "corrected": true }
+    },
+    {
+      "id": "css-transition",
+      "type": "pattern",
+      "content": "transition names the property, the duration and the easing — transition: all 0.3s ease-in-out — and belongs on the element's normal state, not on :hover, so it eases both into and out of the change. transform: rotate/scale/translate moves an element without disturbing the layout around it.",
+      "tags": ["css", "transition", "transform", "animation", "hover"],
+      "metadata": { "source": "Transformations and Transitions" }
+    },
+    {
+      "id": "js-script-placement",
+      "type": "rule",
+      "content": "Put <script> at the end of the body, or use defer, so the elements exist before the code looks for them. A script in the head that calls getElementById gets null, and the error reads as if the element is missing from the page.",
+      "tags": ["javascript", "dom", "script", "loading", "debugging"],
+      "metadata": { "source": "Talking to the Page — Understanding the Document Object Model" }
+    },
+    {
+      "id": "js-dom-style-names",
+      "type": "rule",
+      "content": "In JavaScript the CSS property names lose their hyphens and become camelCase: element.style.backgroundColor, not background-color. Assigning to the hyphenated name fails silently, which is why the colour never changes.",
+      "tags": ["javascript", "dom", "style", "css", "camelcase"],
+      "metadata": { "source": "Shouldn't it be background-color?" }
+    },
+    {
+      "id": "js-input-is-string",
+      "type": "rule",
+      "content": "Everything read from a form field is a string. 5 + 5 from two text boxes gives '55' until parseInt or parseFloat is applied, and NaN is what you get back when the field held something unparseable.",
+      "tags": ["javascript", "forms", "parseint", "types", "debugging"],
+      "metadata": { "source": "Changing Variables to the Desired Type; Managing Text Input and Output" }
+    },
+    {
+      "id": "js-no-document-write",
+      "type": "rule",
+      "content": "document.write after the page has loaded wipes the document and replaces it. Build elements or set textContent/innerHTML on a container instead.",
+      "tags": ["javascript", "dom", "document.write", "obsolete"],
+      "metadata": { "source": "Writing to the Document", "scope": "html", "severity": "warning", "pattern": "document\\s*\\.\\s*write\\s*\\(", "polarity": "absent", "fix": "document.getElementById('output').textContent = value;" }
+    },
+    {
+      "id": "js-debugger-not-alert",
+      "type": "pattern",
+      "content": "Debug in the browser's developer tools — breakpoints, the console and the watch list — rather than sprinkling alert() calls. The console shows the line number and the actual value of every variable at the moment it broke.",
+      "tags": ["javascript", "debugging", "devtools", "console"],
+      "metadata": { "source": "Managing Errors with a Debugger" }
+    },
+    {
+      "id": "canvas-context",
+      "type": "pattern",
+      "content": "Canvas work starts with the element, then its context: canvas.getContext('2d'). Set fillStyle or strokeStyle before drawing — the style in force at the moment of fill() or stroke() is the one used, and the canvas has no memory of shapes once drawn.",
+      "tags": ["javascript", "canvas", "context", "drawing"],
+      "metadata": { "source": "Canvas Basics; Fill and Stroke Styles" }
+    },
+    {
+      "id": "canvas-size-attributes",
+      "type": "rule",
+      "content": "Set a canvas's size with the width and height attributes on the tag, not with CSS. CSS scales the rendered bitmap instead of resizing the drawing surface, and everything comes out stretched and blurry.",
+      "tags": ["javascript", "canvas", "width", "height", "css"],
+      "metadata": { "source": "Canvas Basics", "scope": "html", "severity": "warning" }
+    },
+    {
+      "id": "canvas-animation-loop",
+      "type": "pattern",
+      "content": "An animation loop clears the canvas, updates the state, redraws, and asks for the next frame with requestAnimationFrame — which pauses in a background tab and matches the display's refresh rate, neither of which setInterval does.",
+      "tags": ["javascript", "canvas", "animation", "requestanimationframe", "corrected"],
+      "metadata": { "source": "Animation with the Canvas (corrected — requestAnimationFrame replaced the book's setInterval loop)", "corrected": true }
+    },
+    {
+      "id": "workflow-test-in-two-browsers",
+      "type": "rule",
+      "content": "Check the page in more than one browser before calling it done. Nothing in HTML is legislated — the standard says what a tag means, not exactly how it must look — so two engines can both be right and still differ.",
+      "tags": ["workflow", "browsers", "testing", "compatibility"],
+      "metadata": { "source": "Understanding the magic; Finding a Good Web Developer's Browser" }
+    },
+    {
+      "id": "workflow-build-order",
+      "type": "pattern",
+      "content": "Build in this order: valid semantic markup, then the stylesheet, then the behaviour. A page that is right at each layer degrades gracefully when the next one fails; one built visually first has to be taken apart before it can be made responsive or accessible.",
+      "tags": ["workflow", "html", "css", "javascript", "progressive-enhancement"],
+      "metadata": { "source": "Understanding the HTML in the Basic Page; Determining Your Layout Scheme" }
+    }
+  ]
+}

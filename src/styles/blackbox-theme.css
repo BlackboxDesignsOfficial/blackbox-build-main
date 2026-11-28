@@ -1,0 +1,582 @@
+/*
+ * Blackbox Build theme, after GP.html: black glass panels, hairline edges,
+ * light on the things you touch.
+ *
+ * Two layers:
+ *   1. Palette: the main theme (default skin) carries the Blackbox Build
+ *      colours. The other skins keep their own palettes.
+ *   2. Glow: every skin glows, in its own colours. The rules below read only
+ *      three variables, set per skin:
+ *        --glow-primary  primary actions, the window's top line, the welcome sign
+ *        --glow-signal   the composer, keyboard focus, selection, icon hover
+ *        --glow-select   sidebar / panel hover and the active item
+ *      Main theme: red / cyan / purple. Other skins: their accent, info and
+ *      accent-hover colours, so picking Rose glows rose, Ocean glows teal.
+ *
+ * Glow is dark-mode only (on a light background it reads as smudge); light
+ * mode gets crisp rings in the same colours. The one animated moment is the
+ * welcome sign lighting up; it respects prefers-reduced-motion.
+ */
+
+/* ---------------------------------------------------------------- */
+/* Welcome brand (every skin)                                       */
+/* ---------------------------------------------------------------- */
+
+.bb-welcome-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.bb-welcome-mark__logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 16px;
+  user-select: none;
+}
+
+.bb-welcome-mark__name {
+  font-family: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-stretch: condensed;
+  font-weight: 600;
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+}
+
+/* ---------------------------------------------------------------- */
+/* Glow colours: every skin follows its own accent                  */
+/* ---------------------------------------------------------------- */
+
+[data-theme] {
+  --glow-primary: var(--accent);
+  --glow-signal: var(--accent);
+  --glow-select: var(--accent-hover, var(--accent));
+}
+
+/* Skins that define an info colour use it as their signal colour. */
+:is([data-skin="gothic"], [data-skin="mist"], [data-skin="ocean"], [data-skin="ember"]) {
+  --glow-signal: var(--info, var(--accent));
+}
+
+/* ---------------------------------------------------------------- */
+/* Main theme palette (default skin)                                */
+/* ---------------------------------------------------------------- */
+
+:is([data-theme="dark"]:not([data-skin]), [data-theme="dark"][data-skin="default"]) {
+  --bb-red: #ff2a2a;
+  --bb-cyan: #00ccff;
+  --bb-purple: #b300ff;
+  --bb-green: #00ff66;
+  --bb-yellow: #ffcc00;
+  --glow-primary: var(--bb-red);
+  --glow-signal: var(--bb-cyan);
+  --glow-select: var(--bb-purple);
+
+  --accent: #ff2a2a;
+  --accent-muted: rgba(255, 42, 42, 0.16);
+  --accent-hover: #ff5a5a;
+  --accent-fg: #0a0000;
+  --border-focus: rgba(0, 204, 255, 0.7);
+
+  --bg-app: #0f0f11;
+  --bg-main: #121214;
+  --bg-sidebar-solid: #151517;
+  --bg-aside: #151517;
+  --bg-elevated: #1a1a1d;
+  --bg-input: #111113;
+  --bg-code: #0c0c0e;
+  --bg-card: #18181b;
+  --bg-user-bubble: #1d1418;
+  --bg-sidebar: rgba(21, 21, 23, 0.6);
+
+  --bg-hover: rgba(0, 204, 255, 0.07);
+  --bg-active: rgba(255, 42, 42, 0.14);
+
+  --border-subtle: #232326;
+  --border-strong: #2f2f33;
+
+  --text-primary: #e8e8e8;
+  --text-secondary: #9c9c9c;
+  --text-tertiary: #626262;
+
+  --glass-surface: rgba(16, 16, 16, 0.82);
+  --glass-surface-solid: rgba(18, 18, 18, 0.97);
+  --glass-border: rgba(255, 42, 42, 0.22);
+
+  --warning: #ffcc00;
+  --warning-muted: rgba(255, 204, 0, 0.16);
+  --warning-fg: #1a1400;
+  --danger: #ff3d71;
+  --success: #00ff66;
+  --info: #00ccff;
+}
+
+:is([data-theme="light"]:not([data-skin]), [data-theme="light"][data-skin="default"]) {
+  --bb-red: #e0001b;
+  --bb-cyan: #0088cc;
+  --bb-purple: #8a00d4;
+  --bb-green: #00a845;
+  --bb-yellow: #c99a00;
+  --glow-primary: var(--bb-red);
+  --glow-signal: var(--bb-cyan);
+  --glow-select: var(--bb-purple);
+
+  --accent: #e0001b;
+  --accent-muted: rgba(224, 0, 27, 0.1);
+  --accent-hover: #ff1f3d;
+  --accent-fg: #ffffff;
+  --border-focus: rgba(0, 136, 204, 0.6);
+
+  --bg-app: #f3f3f5;
+  --bg-main: #fafafa;
+  --bg-sidebar-solid: #efeff2;
+  --bg-aside: #efeff2;
+  --bg-elevated: #ffffff;
+  --bg-input: #ffffff;
+  --bg-code: #f1f1f4;
+  --bg-card: #ffffff;
+  --bg-user-bubble: #fff0f2;
+  --bg-sidebar: rgba(239, 239, 242, 0.7);
+
+  --bg-hover: rgba(0, 136, 204, 0.07);
+  --bg-active: rgba(224, 0, 27, 0.1);
+
+  --border-subtle: rgba(10, 10, 20, 0.08);
+  --border-strong: rgba(10, 10, 20, 0.16);
+
+  --text-primary: rgba(8, 8, 12, 0.92);
+  --text-secondary: rgba(8, 8, 12, 0.62);
+  --text-tertiary: rgba(8, 8, 12, 0.4);
+
+  --glass-surface: rgba(255, 255, 255, 0.82);
+  --glass-surface-solid: rgba(255, 255, 255, 0.97);
+  --glass-border: rgba(224, 0, 27, 0.18);
+
+  --warning: #c99a00;
+  --warning-muted: rgba(201, 154, 0, 0.14);
+  --warning-fg: #ffffff;
+  --danger: #e0004d;
+  --success: #00a845;
+  --info: #0088cc;
+}
+
+/* ---------------------------------------------------------------- */
+/* Glow (dark, every skin)                                          */
+/* ---------------------------------------------------------------- */
+
+/* The window's top edge: GP's red bar, as a 2px lit tube. */
+[data-theme="dark"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--glow-primary) 18%, var(--glow-primary) 82%, transparent);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--glow-primary) 80%, transparent),
+    0 0 22px color-mix(in srgb, var(--glow-primary) 35%, transparent);
+  pointer-events: none;
+  z-index: 2147483000;
+}
+
+/* Welcome sign: the one bold thing. */
+[data-theme="dark"] .bb-welcome-mark__logo {
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--glow-primary) 55%, transparent))
+    drop-shadow(0 0 26px color-mix(in srgb, var(--glow-signal) 22%, transparent));
+}
+
+[data-theme="dark"] .bb-welcome-mark__name {
+  color: color-mix(in srgb, var(--glow-primary) 6%, #ffffff);
+  text-shadow:
+    0 0 2px #ffffff,
+    0 0 8px color-mix(in srgb, var(--glow-primary) 95%, transparent),
+    0 0 18px color-mix(in srgb, var(--glow-primary) 70%, transparent),
+    0 0 38px color-mix(in srgb, var(--glow-primary) 45%, transparent);
+  animation: bb-sign-on 1.4s ease-out 1 both;
+}
+
+@keyframes bb-sign-on {
+  0% { opacity: 0.12; }
+  8% { opacity: 1; }
+  12% { opacity: 0.28; }
+  18% { opacity: 1; }
+  24% { opacity: 0.55; }
+  30%, 100% { opacity: 1; }
+}
+
+[data-theme="dark"] .sidebar-brand-row__label {
+  font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--glow-primary) 55%, transparent);
+}
+
+/* Side panels: a lit seam against the chat. */
+[data-theme="dark"] .sidebar {
+  box-shadow:
+    inset -1px 0 0 color-mix(in srgb, var(--glow-primary) 32%, transparent),
+    1px 0 16px color-mix(in srgb, var(--glow-primary) 7%, transparent);
+}
+
+[data-theme="dark"] .aside:not(.aside--hidden) {
+  box-shadow:
+    inset 1px 0 0 color-mix(in srgb, var(--glow-primary) 32%, transparent),
+    -1px 0 16px color-mix(in srgb, var(--glow-primary) 7%, transparent);
+}
+
+/* Panel options (left sidebar, right panel, settings nav): glow on hover, steady when active. */
+[data-theme="dark"]
+  :is(#workbench-sidebar, .sidebar, #workbench-aside, .settings-page)
+  :is(button, a[href], [role="button"], [role="option"], [role="treeitem"], [role="tab"], .nav-item):not(:disabled):hover {
+  color: var(--text-primary);
+  background-color: color-mix(in srgb, var(--glow-select) 9%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--glow-select) 55%, transparent),
+    0 0 12px color-mix(in srgb, var(--glow-select) 30%, transparent);
+  transition: box-shadow 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+[data-theme="dark"] .nav-item--active {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--glow-select) 11%, transparent);
+  box-shadow:
+    inset 2px 0 0 var(--glow-select),
+    0 0 12px color-mix(in srgb, var(--glow-select) 22%, transparent);
+}
+
+/* Menus and pickers (model selector, dropdowns): the hovered option lights up. */
+[data-theme="dark"] :is([role="menu"], [role="listbox"], .cmm) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):hover {
+  background-color: color-mix(in srgb, var(--glow-select) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glow-select) 45%, transparent);
+}
+
+/* Composer: a lit tube, brighter while you type. */
+[data-theme="dark"] .composer {
+  border-color: color-mix(in srgb, var(--glow-signal) 38%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--glow-signal) 14%, transparent),
+    0 0 22px color-mix(in srgb, var(--glow-signal) 10%, transparent);
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+[data-theme="dark"] .composer:focus-within {
+  border-color: color-mix(in srgb, var(--glow-signal) 75%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--glow-signal) 35%, transparent),
+    0 0 28px color-mix(in srgb, var(--glow-signal) 22%, transparent);
+}
+
+/* Buttons: lit edge, stronger on hover (GP .modal-btn). */
+[data-theme="dark"] .btn--primary {
+  border: 1px solid var(--glow-primary);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--glow-primary) 55%, transparent);
+  transition: box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+[data-theme="dark"] .btn--primary:hover:not(:disabled) {
+  box-shadow: 0 0 15px color-mix(in srgb, var(--glow-primary) 95%, transparent);
+}
+
+[data-theme="dark"] .btn--primary:disabled {
+  box-shadow: none;
+}
+
+[data-theme="dark"] .chrome-btn:hover {
+  color: var(--glow-signal);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow-signal) 70%, transparent));
+}
+
+/* Top-bar speaker: lit while sounds are on. */
+[data-theme="dark"] .main__sound-toggle.is-on {
+  color: var(--glow-signal);
+}
+
+[data-theme="dark"] .settings-card {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--glow-primary) 5%, transparent);
+}
+
+/* Keyboard focus is always visible, in the signal colour. */
+[data-theme="dark"] :is(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 1px solid var(--glow-signal);
+  outline-offset: 1px;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--glow-signal) 55%, transparent);
+}
+
+[data-theme="dark"] ::selection {
+  background: color-mix(in srgb, var(--glow-signal) 35%, transparent);
+  color: #ffffff;
+}
+
+/* Scrollbars: a glowing thumb on a dark track. */
+[data-theme="dark"] ::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--bg-app) 90%, #000000);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--glow-primary) 70%, #ffffff),
+    var(--glow-primary)
+  );
+  border: 2px solid color-mix(in srgb, var(--bg-app) 90%, #000000);
+  border-radius: 6px;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--glow-primary) 70%, transparent);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  box-shadow: 0 0 12px var(--glow-primary);
+}
+
+/* ---------------------------------------------------------------- */
+/* Light mode: rings instead of glow (every skin)                   */
+/* ---------------------------------------------------------------- */
+
+[data-theme="light"]
+  :is(#workbench-sidebar, .sidebar, #workbench-aside, .settings-page)
+  :is(button, a[href], [role="button"], [role="option"], [role="treeitem"], [role="tab"], .nav-item):not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glow-select) 40%, transparent);
+}
+
+[data-theme="light"] .composer:focus-within {
+  border-color: color-mix(in srgb, var(--glow-signal) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-welcome-mark__name {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Panels match the chat box (same surface, same opacity setting)  */
+/* ---------------------------------------------------------------- */
+
+/* The composer paints --bg-elevated at --composer-opacity-mix; the left
+   sidebar and the in-flow right panel now do exactly the same, so the
+   Appearance opacity slider moves all three together. */
+html .app-shell .sidebar,
+html .app-shell .aside:not(.aside--overlay) {
+  background: color-mix(in srgb, var(--bg-elevated) var(--composer-opacity-mix, 100%), transparent) !important;
+}
+
+/* ---------------------------------------------------------------- */
+/* Accent override: presets, custom colours, RGB (accentColors.ts)  */
+/* ---------------------------------------------------------------- */
+
+html[data-accent-mode][data-theme] {
+  --accent: var(--user-accent);
+  --accent-hover: color-mix(in srgb, var(--user-accent) 78%, #ffffff);
+  --accent-muted: color-mix(in srgb, var(--user-accent) 16%, transparent);
+  --accent-fg: var(--user-accent-fg, #0a0a0a);
+  --border-focus: color-mix(in srgb, var(--user-signal) 70%, transparent);
+  --glass-border: color-mix(in srgb, var(--user-accent) 22%, transparent);
+  --glow-primary: var(--user-accent);
+  --glow-signal: var(--user-signal);
+  --glow-select: var(--user-select);
+  --bb-red: var(--user-accent);
+  --bb-cyan: var(--user-signal);
+  --bb-purple: var(--user-select);
+  --info: var(--user-signal);
+}
+
+html[data-accent-mode="rgb"][data-theme] {
+  --user-accent: hsl(var(--bb-hue, 0) 100% 58%);
+  --user-signal: hsl(calc(var(--bb-hue, 0) + 150) 100% 55%);
+  --user-select: hsl(calc(var(--bb-hue, 0) + 270) 100% 64%);
+  --user-accent-fg: #050505;
+}
+
+/* ---------------------------------------------------------------- */
+/* Appearance → Colour panel                                        */
+/* ---------------------------------------------------------------- */
+
+.bb-accent {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.bb-accent__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bb-accent__title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bb-accent__modes {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.bb-accent__mode {
+  padding: 5px 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.bb-accent__mode + .bb-accent__mode {
+  border-left: 1px solid var(--border-strong);
+}
+
+.bb-accent__mode.is-on {
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+
+.bb-accent__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.bb-accent__preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bb-accent__preset:hover,
+.bb-accent__preset.is-on {
+  color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--glow-select) 60%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--glow-select) 25%, transparent);
+}
+
+.bb-accent__dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.bb-accent__dots > span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.bb-accent__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.bb-accent__pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.bb-accent__pick input[type="color"] {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.bb-accent__rgb {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bb-accent__rgb.is-on {
+  border-color: transparent;
+  background: linear-gradient(90deg, #ff2a2a, #ffcc00, #00ff66, #00ccff, #b300ff, #ff2a2a);
+  background-size: 200% 100%;
+  color: #050505;
+  font-weight: 600;
+}
+
+.bb-accent__speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.bb-accent__speed input[type="range"] {
+  width: 140px;
+  accent-color: var(--accent);
+}
+
+.bb-accent__speed-value {
+  min-width: 78px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- */
+/* Sidebar toggle + active settings item follow the Colour setting  */
+/* ---------------------------------------------------------------- */
+
+/* Colour modes also own the generic active / hover surfaces, so nothing
+   falls back to the skin's own tint. */
+html[data-accent-mode][data-theme] {
+  --bg-active: color-mix(in srgb, var(--user-accent) 16%, transparent);
+  --bg-hover: color-mix(in srgb, var(--user-signal) 8%, transparent);
+}
+
+html[data-theme] .main__pane-toggle.is-on,
+html[data-theme] .pane-toggle.is-on {
+  color: var(--glow-primary);
+  background: color-mix(in srgb, var(--glow-primary) 14%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--glow-primary) 28%, transparent);
+}
+
+html[data-theme] .main__pane-toggle:hover,
+html[data-theme] .pane-toggle:hover {
+  color: var(--glow-signal);
+}
+
+html[data-theme] .settings-page__nav-item.is-active {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--glow-select) 14%, transparent);
+  box-shadow:
+    inset 2px 0 0 var(--glow-select),
+    0 0 12px color-mix(in srgb, var(--glow-select) 24%, transparent);
+}

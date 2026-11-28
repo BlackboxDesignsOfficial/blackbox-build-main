@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GUIDE · Blackbox Build pipelines</title>
+  <link rel="stylesheet" href="guide.css" />
+</head>
+<body>
+  <div class="shell">
+    <nav>
+      <p class="mark">GUIDE</p>
+      <ol>
+        <li><a href="#start">Start here</a></li>
+        <li><a href="#neuro">Neurosymbolic</a></li>
+        <li><a class="sub" href="#prompt">Prompt order</a></li>
+        <li><a class="sub" href="#memory">Memory</a></li>
+        <li><a class="sub" href="#pack">Context pack</a></li>
+        <li><a class="sub" href="#plan">Plan</a></li>
+        <li><a class="sub" href="#verify">Verify</a></li>
+        <li><a class="sub" href="#tools">Tools</a></li>
+        <li><a href="#semantic">Semantic</a></li>
+        <li><a class="sub" href="#concepts">Concepts</a></li>
+        <li><a class="sub" href="#embed">Embeddings</a></li>
+        <li><a class="sub" href="#fusion">Fusion</a></li>
+        <li><a class="sub" href="#grounding">Grounding</a></li>
+        <li><a class="sub" href="#enhance">Enhancement</a></li>
+        <li><a href="#agent">Coding Agent</a></li>
+        <li><a class="sub" href="#session">Session</a></li>
+        <li><a class="sub" href="#tools">Agent tools</a></li>
+        <li><a class="sub" href="#send">One send</a></li>
+        <li><a class="sub" href="#autopilot">Autopilot</a></li>
+        <li><a class="sub" href="#import">Importing documentation</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <header class="hero" id="start">
+        <p class="kicker">Blackbox Build</p>
+        <h1>How the app thinks before the model writes.</h1>
+        <p class="lede">The symbolic half recalls, plans, packs, and checks. The semantic half finds things by meaning. Blackbox Code is the session that uses the full path. The Grok Build CLI stays the neural half: it judges and writes code. This pipeline never changes the selected model or the reasoning level.</p>
+        <div class="cards">
+          <a class="card" href="#neuro"><strong>Neurosymbolic</strong><span>Memory, plan, pack, verify. No chat-model call.</span></a>
+          <a class="card" href="#semantic"><strong>Semantic</strong><span>Stems always. With the Embed model: recall by meaning, and every request grounded in the code for the planner.</span></a>
+          <a class="card" href="#agent"><strong>Coding Agent</strong><span>Blackbox Code: own session, own MCP, tasks carried through to done, training sets from your documentation, builds and installers.</span></a>
+        </div>
+      </header>
+
+      <section id="neuro">
+        <h2>Neurosymbolic pipeline</h2>
+        <p>Runs in the app (TypeScript) and in Rust before and after every coding send. The journal stores the user's text. Only the model sees the blocks this pipeline appends. A memory miss, a plan timeout, or a failed file read never blocks the send.</p>
+        <p>Assembler: <code>packAgentPrompt</code> in <code>src/lib/contextPackSend.ts</code>.</p>
+
+        <h3>Where it runs</h3>
+        <table>
+          <thead><tr><th>Surface</th><th>Entry</th><th>What it adds</th></tr></thead>
+          <tbody>
+            <tr><td>Chats (main composer)</td><td><code>useComposerSend.ts</code> → <code>buildPackedAgentPrompt</code> → <code>packChatPrompt</code></td><td>Chats memory, the chat's Chat settings, the chat protocol. No plan, pack, tool help or verify: Chats is for conversations.</td></tr>
+            <tr><td>Queued / guided send</td><td><code>AppWorkbench.tsx</code></td><td>Same as the composer.</td></tr>
+            <tr><td>Automations, session API, voice, mirror, Remote IM</td><td><code>neuro_pipeline::pack</code> (Rust)</td><td>Chats: memory, settings, chat line; other sessions: folder memory, plan, memory line.</td></tr>
+            <tr><td>Blackbox Code</td><td><code>neuroChat.ts</code> → <code>packAgentPrompt</code></td><td>Full pack, plus workspace, tooling, autopilot, and request enhancement when embeddings are on.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="prompt">Prompt the model actually sees</h3>
+        <p>Top to bottom. A section is omitted when it is empty, or when the delivery ledger (<code>src/lib/contextPack.ts</code>) still holds the same text from earlier in the session. Edit-resend passes <code>force</code> and sends held items again.</p>
+        <ol class="stack">
+          <li><strong>User text</strong> <em>skills, the request, @path attachments. Blackbox Code adds CODING AGENT TOOLS once per session.</em></li>
+          <li><strong>NEUROSYMBOLIC</strong> <em>buildNeuroPreamble in neuroRecall.ts. Rules, failures, and the last VERIFY note.</em></li>
+          <li><strong>RECALLED BY MEANING</strong> <em>embedding fusion. See the semantic chapter.</em></li>
+          <li><strong>WORKSPACE</strong> <em>Blackbox Code only. Active tab, other tabs, selection (80 lines), unsaved buffers.</em></li>
+          <li><strong>TOOLING FOR THIS FILE</strong> <em>Blackbox Code only, once per file type. Which check applies.</em></li>
+          <li><strong>PLAN</strong> <em>symbolic propose then critique. Advisory. file:line targets are where to start.</em></li>
+          <li><strong>CONTEXT PACK</strong> <em>skeleton plus matched symbol bodies for attached text files.</em></li>
+          <li><strong>DIVISION OF LABOUR</strong> <em>once per session, then a one-line reminder with this turn's thinking budget.</em></li>
+        </ol>
+
+        <h3 id="memory">Memory</h3>
+        <p>Store: <code>{app data}/neurosymbolic-memory.json</code> (<code>src-tauri/src/neuro_memory.rs</code>). One flat JSON file. Recording the same sentence again <strong>confirms</strong> the entry and does not duplicate it. Cap 20,000 entries, 4000 characters each. <strong>Rules are never evicted.</strong></p>
+        <table>
+          <thead><tr><th>Kind</th><th>Weight</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td><code>rule</code></td><td>1.35</td><td>Must or must not hold. A pattern plus a files glob is machine-checked.</td></tr>
+            <tr><td><code>failure</code></td><td>1.25</td><td>An approach that was tried and broke.</td></tr>
+            <tr><td><code>lesson</code></td><td>1.15</td><td>Learned the hard way.</td></tr>
+            <tr><td><code>solution</code></td><td>1.10</td><td>A problem that was solved, and how. The planner prefers these.</td></tr>
+            <tr><td><code>pattern</code></td><td>1.05</td><td>How this codebase does a thing.</td></tr>
+            <tr><td><code>insight</code></td><td>1.00</td><td>An observation worth keeping.</td></tr>
+          </tbody>
+        </table>
+        <p>BM25 is then multiplied by coverage, matched tags (counted twice), the project weight, and standing. Query filler (<code>please</code>, <code>fix</code>, <code>file</code>, path noise such as <code>src</code> / <code>components</code>) is stripped. The project key is the workspace folder's name.</p>
+        <p>Every project's entries and the global ones are recalled together. This project's count ×1.2. Another project's count by how much it resembles this one: solutions and failures 0.7 + 0.5 · resemblance, other kinds 0.85 + 0.35 · resemblance; a training set by its source folder the same way. Resemblance is the weighted Jaccard of two <strong>project profiles</strong> (<code>neuro_profile.rs</code>, <code>{app data}/project-profiles.json</code>): languages by share of the code files, frameworks and engines from the manifests and marker files, build tools, dependencies and top-level folders. Projects are profiled when their index warms and when recall runs for them; a trained set's folder when it is taught.</p>
+
+        <h3>How a rule becomes machine-checked</h3>
+        <p>On <code>neuro_record</code> or a <code>NEURO-RULE</code> line:</p>
+        <ul>
+          <li><code>forbid</code> → metadata <code>pattern</code> + <code>polarity: absent</code> (the regex must not appear).</li>
+          <li><code>require</code> → metadata <code>pattern</code> + <code>polarity: present</code> (the regex must appear).</li>
+          <li><code>files</code> → glob, for example <code>*.rs</code> or <code>src/**/*.{ts,tsx}</code>.</li>
+        </ul>
+        <p>A rule with a pattern and no file glob is stored unenforced (<code>neuro_packs.rs</code> <code>scope_rule_files</code>). Scoped rules are always included in the preamble when an attached path matches the glob. Unscoped rules apply at turn end only when recall hits them for that file.</p>
+
+        <h3>How memory is written</h3>
+        <table>
+          <thead><tr><th>Source</th><th>When</th></tr></thead>
+          <tbody>
+            <tr><td>Turn-end verify</td><td>Each new failure on a file this turn edited. Breaking a rule again confirms the rule.</td></tr>
+            <tr><td>Reply markers</td><td><code>NEURO-RULE</code>, <code>NEURO-FAILURE</code>, <code>NEURO-LESSON</code>, <code>NEURO-SOLUTION</code>, <code>NEURO-PATTERN</code>, <code>NEURO-INSIGHT</code>. Fenced code is ignored. Optional <code>[forbid: /re/]</code> <code>[require: /re/]</code> <code>[files: glob]</code> <code>[tags: a, b]</code>.</td></tr>
+            <tr><td><code>neuro_record</code></td><td>MCP, any time. The same sentence confirms.</td></tr>
+            <tr><td>Training sets</td><td>Import writes entries. Importing again confirms what is unchanged. Remove drops a set and the lessons it taught.</td></tr>
+            <tr><td>Autopilot outcome</td><td>A finished run records a solution. A paused run (not a user Stop) records a failure.</td></tr>
+          </tbody>
+        </table>
+        <p><code>neuro_forget</code> deletes by id. Ids come back from <code>neuro_recall</code>.</p>
+        <p>Preamble budget (<code>src/lib/neuroRecall.ts</code>): at most 6 entries, 220 characters each, about 450 tokens. Kinds in the preamble are <code>rule</code> and <code>failure</code> only. The VERIFY note from the previous turn is prepended when files are still failing, and it is paid for once per distinct note.</p>
+
+        <h3 id="pack">Context pack</h3>
+        <p><code>src/lib/contextPack.ts</code>. Attached <strong>text</strong> files only. Directories, images, and video stay as <code>@path</code>. At most 8 files.</p>
+        <ul>
+          <li>A file under ~500 tokens is sent whole.</li>
+          <li>Larger files send a skeleton (every symbol signature, capped ~1200 tokens) plus the symbol bodies BM25 ranks for the task.</li>
+          <li>A single body over ~900 tokens stays a line range, not an inline paste.</li>
+          <li>Default pack budget is ~6000 tokens (code estimated at 3.5 characters per token).</li>
+          <li>A range whose exact text this session already delivered is refused.</li>
+        </ul>
+        <p>Line numbers are 1-based. The protocol tells the model to read only ranges the pack did not already include.</p>
+
+        <h3 id="plan">Plan</h3>
+        <p>Two planners. Neither writes code and neither calls the chat model.</p>
+        <p><strong>Attached files</strong> — <code>runMicroAgents</code> in <code>src/lib/neuroAgents.ts</code> (a few milliseconds). Agent A proposes up to 3 approaches. A word in the task is a weak signal. A real symbol that ranks for the task is strong. A recalled <code>solution</code> is strongest. Agent B critiques against call sites, verify health, size, duplication, and failures already on record. A blocker rules an approach out. Rendered under <code>=== PLAN ===</code>, about 360 tokens.</p>
+        <p><strong>No attachments, and the task has at least 3 words</strong> — workspace plan, 6 second budget:</p>
+        <ol>
+          <li><code>prologPlan</code> (<code>src/lib/prologPlanner.ts</code>), the planner, on SWI-Prolog. Its facts come from three stages: the words (locate hits), the meaning (the request and each of its parts grounded in the code by the embedding model, see <a href="#grounding">Grounding</a>) and the call graph (edges and definitions), plus memory of files similar tasks solved or broke. The program is <code>src/lib/prolog/plan.pl</code>: a candidate is a target when it is in the top three, shares a word with the task, or is meant by the request; each step says how it was found (words, meaning, or both); each part of the request is covered by the symbol it means most, or marked as likely new code when nothing stands out for it.</li>
+          <li>Only in a degraded setup without SWI-Prolog: <code>neuro_workspace_plan</code> (<code>src-tauri/src/neuro_agents.rs</code>) over the workspace index: duplicate definitions, call counts, parse health, and the request grounded by meaning when an embedding model is set up. Returns nothing when nothing in the project matches by words, or clearly by meaning.</li>
+        </ol>
+        <p>The index (<code>neuro_index.rs</code>) is one cache per workspace root, refreshed by mtime at most every 3 seconds, skipping <code>node_modules</code>, <code>target</code>, <code>dist</code>, and the usual generated dirs. Stage 1 is file-level BM25 (path ×3, symbol names ×2, vocabulary). Stage 2 scores symbols inside the best files. Outline is regex-based (JS/TS, Rust, Python/GDScript, C-family/Go/Java/C#, Lua, CSS). <code>neuro_workspace_warm</code> builds it in the background on every coding send.</p>
+        <p>Every plan carries a <code>Confidence:</code> line under its header (<code>planConfidence.ts</code>, <code>score_plan</code> in <code>neuro_agents.rs</code>): 0.10 + 0.45 · match (by words, or by meaning when that is stronger) + 0.25 · margin + 0.20 · focus, plus 0.08 when a similar task was solved before and 0.06 when words and meaning agree on the first target, minus 0.12 when a similar attempt failed at a target, 0.08 for a name defined in several files, 0.10 for a file that does not parse and 0.06 per serious critic concern; at most 0.40 when the planner says to investigate. <strong>High</strong> (≥ 0.70): start at the first target. <strong>Medium</strong> (≥ 0.45): read the first target, then decide. <strong>Low</strong>: a hint only, locate first. The line names up to three reasons.</p>
+        <p><code>targetsKnown</code> (protocol shape <code>targeted</code>) is true when a pack was built, or the plan contains a <code>file.ext:line</code> target and its confidence is not low. Blackbox Code passes the focused tab as a hint path.</p>
+
+        <h3 id="verify">Turn-end verify</h3>
+        <p><code>neuroFinishTurn</code> in <code>src/lib/neuroTurn.ts</code>, after the host reports the turn's edits. At most a bounded number of files. A file over the size cap is skipped.</p>
+        <ul>
+          <li>JSON is parsed (JSONC comments and trailing commas stripped first).</li>
+          <li>JS/TS/TSX, Rust, Python, C-family, CSS/SCSS, Lua, and HTML <code>&lt;script&gt;</code> get a lexer-aware bracket, string, and comment scan. Strings, templates, regex literals, Rust lifetimes and raw strings, Python triple quotes, and Lua long brackets are skipped.</li>
+          <li>Markdown and plain text are prose: no bracket verdict.</li>
+          <li>Machine-checkable memory rules that apply to the path.</li>
+          <li>HTML/CSS markup (document structure, tags closed in order, duplicate ids, <code>img</code> alt, form names, inline script parse, CSS braces).</li>
+          <li>Datalog rules over the syntax tree (SWI-Prolog).</li>
+        </ul>
+        <p>A failure is blamed on this turn only when an edit changed the file's bracket shape, or the file was written whole. A file that was already broken, edited somewhere harmless, is pre-existing and is not listed in the next VERIFY note. Files that failed earlier and were not fixed stay blamed.</p>
+        <p>The note is injected at the top of the <strong>next</strong> preamble. The workspace listens for <code>bb:neuro-turn</code> and marks the gutter. Rust is bracket-and-string only here. <code>cargo check</code> is the type check. TypeScript types are the <code>neuro_check</code> tool (<code>types: true</code>), which runs the project's tsserver.</p>
+
+        <h3>Five checks before a write</h3>
+        <p><code>neuro_check</code> in <code>src-tauri/src/neuro_checks.rs</code> is the pre-write tool, separate from turn-end verify.</p>
+        <table>
+          <thead><tr><th>Check</th><th>What it refuses</th></tr></thead>
+          <tbody>
+            <tr><td>parse</td><td>The file as the change would leave it.</td></tr>
+            <tr><td>types</td><td>Project TypeScript diagnostics, only when <code>types: true</code>.</td></tr>
+            <tr><td>duplication</td><td>Definitions the change adds a second copy of. Qualified names: <code>UI.render</code> is not <code>Match.render</code>. CSS rules ignored. Also "this block is already in the file". Pre-existing duplicates do not block later edits.</td></tr>
+            <tr><td>constraints</td><td>One per line: a bare identifier must appear; <code>must not: name</code>; <code>must match: /re/</code>; <code>max lines: N</code>.</td></tr>
+            <tr><td>rules</td><td>Enforceable memory rules. Other recalled rules come back as advice, not a verdict.</td></tr>
+          </tbody>
+        </table>
+        <p><code>neuro_apply</code> writes many edits as one atomic change and runs the same guards. <code>force: true</code> overrides the guards. Ordinary single-file edits still use the normal file tools.</p>
+
+        <h3>Training sets</h3>
+        <p>A training set is a JSON file in <code>{app data}/knowledge-packs/</code> (a knowledge pack in the code: <code>neuro_packs.rs</code>). Teach copies its entries into symbolic memory in one pass, tagged with the set's name: unchanged entries stay, reworded ones replace their old wording, and entries the set no longer has are removed. Sets are built in (<code>src/lib/builtinPacks.ts</code>, written once per version: <code>web-dev-fundamentals</code>, <code>responsive-web-design-2025</code>, <code>html5-drawing</code>, and the core lessons) or imported from your documentation and examples (see <a href="#import">Importing documentation</a>). A rule with a pattern is machine-checked on the files its scope names.</p>
+
+        <h3>Protocol and task shape</h3>
+        <p><code>classifyTask</code> in <code>src/lib/neuroProtocol.ts</code> picks the one-line budget.</p>
+        <table>
+          <thead><tr><th>Shape</th><th>When</th><th>Budget</th></tr></thead>
+          <tbody>
+            <tr><td><code>quick</code></td><td>A short question, no change verb</td><td>Answer directly.</td></tr>
+            <tr><td><code>build</code></td><td>Create or scaffold language, or the Coding Agent folder is empty</td><td>Create the first files early, then extend.</td></tr>
+            <tr><td><code>targeted</code></td><td>A pack or a file:line plan is present</td><td>Go straight to the targets.</td></tr>
+            <tr><td><code>open</code></td><td>Refactor, migrate, whole-tree, investigate</td><td>Think as needed, act early.</td></tr>
+            <tr><td><code>explore</code></td><td>A change whose location is not yet known</td><td>One search, then act.</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="tools">MCP tools</h3>
+        <p>Server name <code>blackbox-neuro</code>. Spawn: <code>blackbox-build --neuro-mcp</code> (stdio JSON-RPC). Injected into every ACP <code>session/new</code>, <code>session/load</code>, and fork unless <code>BLACKBOX_NEURO_MCP=0</code>, the exe path is unknown, the session is SSH, or the official-aux side channel asked for empty servers. Env <code>BLACKBOX_NEURO_CWD</code> and <code>BLACKBOX_HOME</code> so this process shares the memory file and re-reads it when the other side writes. Clients may show names as <code>blackbox-neuro__neuro_check</code>. Call them directly.</p>
+        <table>
+          <thead><tr><th>Tool</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td><code>neuro_recall</code></td><td>BM25 memory search. The app already did this when ACTIVE RULES is present.</td></tr>
+            <tr><td><code>neuro_record</code></td><td>Write one sentence. A rule with forbid or require plus files is machine-checked.</td></tr>
+            <tr><td><code>neuro_forget</code></td><td>Delete by id.</td></tr>
+            <tr><td><code>neuro_verify</code></td><td>Mid-turn twin of the turn-end checks. Omit paths to scan source files changed in the last 30 minutes.</td></tr>
+            <tr><td><code>neuro_plan</code></td><td>Workspace propose then critique. Skip it when a PLAN block is already in the prompt.</td></tr>
+            <tr><td><code>neuro_locate</code></td><td>Ranked symbols with line ranges. Identifier parts, stems, code synonyms.</td></tr>
+            <tr><td><code>neuro_graph</code></td><td>Callers of a name, and (given its file) callees defined in the project.</td></tr>
+            <tr><td><code>neuro_check</code></td><td>The five checks on a proposed edit.</td></tr>
+            <tr><td><code>neuro_apply</code></td><td>Atomic multi-file edit with those guards.</td></tr>
+            <tr><td><code>neuro_snapshot</code></td><td>Render a workspace HTML page the way this live preview does, and return the image.</td></tr>
+            <tr><td><code>neuro_status</code></td><td>Workspace, memory counts, how many rules are machine-checked.</td></tr>
+          </tbody>
+        </table>
+        <p>When the app's blocks are present, do not call <code>neuro_plan</code> or <code>neuro_recall</code> to confirm them, and do not let the tools delay the first edit. On a bare CLI with no blocks, those two tools are the right start for non-trivial work on existing code. An empty project is created with ordinary file tools.</p>
+
+        <h3>SWI-Prolog</h3>
+        <p>Required: the logic half of the pipeline. Path override: localStorage <code>blackbox-build.swipl-path</code> (Settings &gt; Account &gt; Embed model); empty means the default install folder, then <code>PATH</code>. Used for <code>prologPlan</code> and for datalog issues joined into turn-end verify. If it is missing, the app degrades (the Rust planner, no datalog) rather than blocking a send.</p>
+
+        <div class="callout">
+          <strong>Do not.</strong> Shell out to run user-supplied commands as part of this pipeline. Treat a VERIFY note as optional. Re-scan the repo to rediscover a PLAN target or a CONTEXT PACK range. Record a rule with a pattern and no <code>files</code> glob and expect it to be enforced. Change the model or the reasoning level from the pipeline.
+        </div>
+        <p>Source: <code>contextPackSend.ts</code>, <code>contextPack.ts</code>, <code>neuroRecall.ts</code>, <code>neuroProtocol.ts</code>, <code>neuroTurn.ts</code>, <code>neuroVerify.ts</code>, <code>neuro_verify.rs</code>, <code>neuro_checks.rs</code>, <code>neuro_memory.rs</code>, <code>neuro_index.rs</code>, <code>neuro_bm25.rs</code>, <code>neuro_packs.rs</code>, <code>neuro_mcp.rs</code>, <code>neuro_agents.rs</code>, <code>prologPlanner.ts</code>, <code>neuro_prolog.rs</code>.</p>
+      </section>
+
+      <section id="semantic">
+        <h2>Semantic pipeline</h2>
+        <p>How the app finds things by meaning, then fuses that result with the symbolic ranker. The two mechanisms are not interchangeable.</p>
+        <ol>
+          <li><strong>Concept expansion is always on.</strong> No model, no network. Stems and a code thesaurus so "deleting the cfg button" reaches <code>removeConfigBtn</code>.</li>
+          <li><strong>Embeddings are part of the pipeline</strong> (Settings &gt; Account &gt; Embed model): an OpenAI-compatible <code>/embeddings</code> endpoint. The app is built to run with one; if it is off, slow or failing, recall degrades to BM25 plus the graph so the send still goes out.</li>
+          <li><strong>One model, the whole app.</strong> The pipeline runs wherever a main AI model is used: the main chat (Chats: for chatting only, memory across your chats, attached images go to the model's own vision, no projects and no context meter), the Coding Agent, and in Rust for automations, voice, the phone mirror, the session API and Remote IM. The Embed model also serves the CLI's own memory (independent session mode).</li>
+        </ol>
+
+        <h3 id="concepts">Concept expansion</h3>
+        <p><code>src-tauri/src/neuro_semantic.rs</code>. A query is split into concepts. Each original term keeps its own identity. Its stem and its synonyms are variants of that one concept. Coverage and the <code>minMatched</code> gate count concepts, not variants, so saying the same idea three ways is still one match.</p>
+        <p>Stemmer: conservative English and identifier rules (plurals, <code>-ing</code>, <code>-ed</code>). Words of 3 letters or fewer, non-letters, and irregulars (<code>string</code>, <code>class</code>, <code>status</code>, <code>process</code>, <code>address</code>, …) are left alone.</p>
+        <table>
+          <thead><tr><th>Idea</th><th>Variants</th></tr></thead>
+          <tbody>
+            <tr><td>remove</td><td>delete, drop, erase, clear, destroy, unlink</td></tr>
+            <tr><td>add</td><td>insert, append, create, push, new</td></tr>
+            <tr><td>fix</td><td>repair, bug, broken, fault, defect</td></tr>
+            <tr><td>error</td><td>err, exception, panic, failure, fail</td></tr>
+            <tr><td>config</td><td>configuration, setting, option, preference, pref, cfg, conf</td></tr>
+            <tr><td>button</td><td>btn</td></tr>
+            <tr><td>function</td><td>fn, func, method, handler, callback</td></tr>
+            <tr><td>directory</td><td>dir, folder</td></tr>
+            <tr><td>color</td><td>colour, theme, skin, palette, accent</td></tr>
+            <tr><td>load</td><td>read, fetch, get, open</td></tr>
+            <tr><td>save</td><td>write, store, persist</td></tr>
+          </tbody>
+        </table>
+        <p>The same expansion is applied on the index (<code>neuro_index.rs</code>) and on memory recall (<code>neuro_memory.rs</code>). <code>neuro_locate</code> uses it too. This layer does not embed anything. Ask twice, get the same order.</p>
+
+        <h3>BM25</h3>
+        <p><code>src-tauri/src/neuro_bm25.rs</code>, ported to <code>src/lib/neuroBm25.ts</code> for the attachment planner. Okapi BM25 with <code>k1 = 1.2</code>, <code>b = 0.75</code>. Identifiers contribute their whole form and their camelCase / snake_case parts, so <code>getScreenLineCount</code> meets "screen line".</p>
+        <pre><code>score = BM25 · (1 + 0.6 · coverage) + exactNamePart · 2.5 + pathHit · 0.4</code></pre>
+        <p>Memory search then multiplies by type weight, tag hits, project membership, and standing. Ranking never reads the filesystem for a row it already retrieved.</p>
+
+        <h3 id="embed">Embeddings</h3>
+        <p><code>src/lib/embeddings.ts</code>. The HTTP call runs in Rust (<code>neuro_embed</code>). Vectors are cached in IndexedDB database <code>blackbox-embeddings</code>, store <code>v</code>, so each text is embedded once per model. A failure returns <code>null</code>. Callers treat <code>null</code> as "no embeddings".</p>
+        <table>
+          <thead><tr><th></th><th></th></tr></thead>
+          <tbody>
+            <tr><td>Setting key</td><td><code>localStorage["blackbox-build.code-embed"]</code></td></tr>
+            <tr><td>Active when</td><td><code>enabled</code>, <code>baseUrl</code>, and <code>model</code> are set, and the app is the desktop host</td></tr>
+            <tr><td>Presets</td><td>Ollama <code>http://localhost:11434/v1</code> / <code>nomic-embed-text</code>; LM Studio <code>http://localhost:1234/v1</code>; OpenAI <code>text-embedding-3-small</code>; custom OpenAI-compatible</td></tr>
+            <tr><td>API key</td><td>Stored in that same JSON. Do not commit it, and do not copy it into docs or logs.</td></tr>
+            <tr><td>Probe</td><td><code>testEmbedding</code> sends <code>Blackbox Build embedding test</code> and returns dimensions and milliseconds</td></tr>
+            <tr><td>Warm</td><td>The model is loaded when the Coding Agent opens and kept loaded while it is open (<code>ensureEmbedModel</code>, every ten minutes); each Coding Agent send waits for it before its request is packed, and background fills pause while a send is packed</td></tr>
+          </tbody>
+        </table>
+        <p><code>embeddingsActive()</code> is the only gate. A custom chat provider does not turn this on. <code>clearEmbedCache()</code> drops the cache.</p>
+
+        <h3 id="fusion">Fused recall</h3>
+        <p><code>src/lib/fusedRecall.ts</code>. Three ranked lists, merged by reciprocal-rank fusion (<code>k = 60</code>). Ties keep BM25 order.</p>
+        <p><strong>Memory</strong> (<code>fusedRecall</code>) fills <code>=== RECALLED BY MEANING ===</code> and prompt enhancement.</p>
+        <ol>
+          <li>BM25 — <code>neuro_memory_search</code>, limit 40, <code>minMatched: 1</code>, <code>markUsed: false</code>, other projects and training sets weighted by resemblance.</li>
+          <li>Meaning — <code>neuro_memory_meaning</code> (Rust): the query's vector against the vector of every memory entry that has one, with the same weighting; cosine 0.3 or more, best 24. Entries that share no words with the query come in this way. Capped at 6 seconds.</li>
+          <li>Graph — the best hit, then other pool entries that share a tag with it.</li>
+        </ol>
+        <p><code>packAgentPrompt</code> calls this when there is a project, embeddings are active, and the task has at least 3 words. Budget 8 seconds. Up to 5 fresh entries (content not already in the user text or the preamble), 320 characters each. The delivery ledger key is <code>neuro:meaning</code>. The preamble itself stays rule and failure only.</p>
+        <p>Memory vectors are cached per embedding model in <code>{app data}/embeddings/</code> (<code>neuro_meaning.rs</code> over <code>neuro_vectors.rs</code>), keyed by each entry's text: only new or changed entries are embedded, switching back to a model reuses its vectors, and the Coding Agent's tools share them. Missing vectors fill in the background, this project's and the most used first (<code>primeMemoryEmbeddings</code> when the Coding Agent opens, after a Test, after a training set is imported or taught; a meaning search that meets gaps starts it too). Recall never embeds memory at send time, only the query. The WebView's own cache (queries, code snippets, Enhance) is IndexedDB per model and text, with the hot vectors in memory.</p>
+        <h3 id="grounding">Grounding (the semantic stage)</h3>
+        <p><code>src/lib/semanticGrounding.ts</code> and <code>neuro_intel::ground</code> (command <code>neuro_ws_ground</code>), on every coding send without attachments, in parallel with the word search. The request is split into its separate requirements (lines, list items, sentences, clauses joined by "then", "also" or ", and"; at most five). The request and its parts are embedded in one call (cached, shared with memory recall) and compared with the vector of every symbol in the workspace; those vectors are kept per model and filled in the background by <code>neuro_workspace_warm</code>. A symbol is grounded when its similarity stands out above chance: at least 2 standard deviations over the code's mean, and above what the best of that many unrelated symbols reaches about four times in five (about 3.5 for 1,000 symbols). Its <em>strength</em> is 0.5 at that bar and 1 a deviation above it.</p>
+        <p>The planner receives <code>lexical(File, Name)</code>, <code>request_part(Id, Text)</code> and <code>grounds(Id, File, Name, Line, End, Strength)</code> facts, and the candidates are fused by reciprocal rank (words, meaning, the best candidate's call-graph links). The plan's <code>Meaning:</code> line says whether the stage ran; when it is off (no embedding model) or unavailable (the server does not answer), the plan matches by words only and the Coding Agent's chat says so once per session. A send waits for the model to load first, so this happens only when it cannot. A local Ollama that is not running is started by the app (hidden, <code>ollama serve</code>).</p>
+
+        <h3 id="enhance">Prompt enhancement</h3>
+        <p><code>src/lib/promptEnhance.ts</code>. Symbolic. No chat-model call. Blackbox Code user sends only, and only when Enhance is on (<code>blackbox-build.code-enhance</code>, default on), embeddings are active, and the draft is non-empty. Autopilot continuations skip it. Rendered as <code>=== REQUEST CONTEXT ===</code> and stored on the user bubble as <code>extra</code>. The journal still shows the original draft.</p>
+        <table>
+          <thead><tr><th>Gate</th><th>Added line</th></tr></thead>
+          <tbody>
+            <tr><td>Deictic ("this", "it", "the selection", "this file") and a file is open</td><td>The absolute path and, when the selection is in that file, the line range.</td></tr>
+            <tr><td>Fix-language and the editor has problems on that file</td><td>Up to 6 problems (<code>line: message</code>). Advice severity is dropped.</td></tr>
+            <tr><td>Run-language and the last workspace run failed or timed out</td><td>Command, exit code, and the last 12 lines of output (900 characters).</td></tr>
+            <tr><td>Task is not <code>quick</code> and has at least 3 words</td><td>One prior solution and one prior failure from fused recall.</td></tr>
+            <tr><td>Drawing language (canvas, clothing, vehicles, gems, …)</td><td>Up to 4 hits from the <code>html5-drawing</code> pack whose tags match.</td></tr>
+            <tr><td>Shape is build, explore, targeted, or open</td><td>One "Done means: …" line from <code>classifyTask</code>.</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Request debate</h3>
+        <p><code>src/lib/promptDebate.ts</code>. After enhancement, under the same embeddings gate. The Grok Build CLI, headless, one turn, <strong>no tools</strong>, rewrites the request. It must keep every stated requirement and must not add features. The embedding model reviews each draft:</p>
+        <ul>
+          <li><strong>drift</strong> — cosine to the original. Accept at 0.80 or above.</li>
+          <li><strong>dropped</strong> — a user sentence whose best match in the draft is under 0.70.</li>
+          <li><strong>missing</strong> — a context line that matches the original at 0.55 or above and the draft under 0.45.</li>
+        </ul>
+        <p>The review is fed back. At most 3 rounds. The first accepted draft is sent. Otherwise the best-scoring draft. Otherwise the original wording, unchanged. When a rewrite is used, the model also sees <code>(Original wording: …)</code>. The bubble records <code>enhanced: { text, rounds, similarity }</code>. Similarity is the only acceptance test. It does not judge style.</p>
+
+        <h3>What reaches which chat</h3>
+        <table>
+          <thead><tr><th>Signal</th><th>Main composer</th><th>Blackbox Code</th></tr></thead>
+          <tbody>
+            <tr><td>Concept expansion inside BM25 and the code index</td><td class="good">yes</td><td class="good">yes</td></tr>
+            <tr><td>RECALLED BY MEANING when the Embed model is on</td><td class="good">yes</td><td class="good">yes</td></tr>
+            <tr><td>Grounding (request and parts → code) inside the plan</td><td>when the no-attachment planner runs</td><td class="good">yes</td></tr>
+            <tr><td>REQUEST CONTEXT enhancement</td><td class="bad">no</td><td>user sends only</td></tr>
+            <tr><td>Rewrite and embedding review</td><td class="bad">no</td><td>user sends only</td></tr>
+            <tr><td>Drawing-pack lines forced into the request</td><td class="bad">no</td><td>when the draft is about drawing</td></tr>
+          </tbody>
+        </table>
+        <div class="callout">
+          <strong>Do not.</strong> Treat concept expansion as a substitute for embeddings, or the reverse. Block a send on the embedding endpoint. Mark memory uses from the meaning-recall search (<code>markUsed: false</code>). Put the Embed model API key into source, a pack, or this guide. Raise <code>minMatched</code> on the fused pool search. It is 1 on purpose. The preamble's own search stays at 2.
+        </div>
+        <p>Source: <code>neuro_semantic.rs</code>, <code>neuro_bm25.rs</code>, <code>neuroBm25.ts</code>, <code>embeddings.ts</code>, <code>neuro_embed.rs</code>, <code>fusedRecall.ts</code>, <code>contextPackSend.ts</code>, <code>promptEnhance.ts</code>, <code>promptDebate.ts</code>, <code>sendPrompt</code> in <code>neuroChat.ts</code>.</p>
+      </section>
+
+      <section id="agent">
+        <h2>Coding Agent</h2>
+        <p>Blackbox Code is the Neurosymbolic Workspace's own chat. An independent Grok Build CLI session, separate from the regular composer and from the app's agents feature. It has its own model, reasoning level, access level, provider, skills, and attached files. UI: <code>src/components/NeuroWorkspace.tsx</code>. Session module: <code>src/lib/neuroChat.ts</code>.</p>
+
+        <h3>What using it means</h3>
+        <ol>
+          <li>A person opens a folder in the Neurosymbolic Workspace and sends from the Blackbox Code panel.</li>
+          <li>The app creates or resumes one CLI session for that folder and marks it as a Coding Agent session.</li>
+          <li>The host attaches the Coding MCP set, not the main chat's MCP set.</li>
+          <li>The request may be enhanced and rewritten, then packed with memory, plan, workspace, and protocol.</li>
+          <li>The journal bubble keeps the short text the person typed. The model reads the packed prompt.</li>
+          <li>After the turn, edited files are verified, then autopilot starts the next step or stops because the task is done.</li>
+        </ol>
+        <p>The main composer receives the pack and the <code>blackbox-neuro</code> tools. It does not receive Coding MCP servers, the workspace block, autopilot, enhancement, or the debate rewrite.</p>
+
+        <h3 id="session">Session lifecycle</h3>
+        <p><code>ensureSession</code> keeps one CLI session per folder for this app run (<code>sessionsByFolder</code>, keyed by the normalised path). The app session is titled <code>Blackbox Code · {folder name}</code>, created with <code>scheduled: true</code>, then archived so it stays out of the regular chat list. Archive hides the row. Delete is a different operation.</p>
+        <p><code>coding_session_register(sessionId, cwd)</code> runs before <code>sessionConnect</code>. That inserts the id and arms the folder for 90 seconds. <code>open_session_at</code> treats the open as a Coding Agent session when the resume id is in that set, or the folder was armed within 90 seconds. <code>newNeuroChat()</code> drops the folder's session id so the next send starts fresh.</p>
+        <p>Composer prefs written onto the session: model, effort, permission policy, provider id.</p>
+        <table>
+          <thead><tr><th>Local key</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>blackbox-build.code-model</code></td><td>Grok Build model id. Empty = catalog default.</td></tr>
+            <tr><td><code>blackbox-build.code-effort</code></td><td>Reasoning level. Empty = the model's default. The old value <code>auto</code> is ignored. The pipeline does not pick a level.</td></tr>
+            <tr><td><code>blackbox-build.code-policy</code></td><td>Access policy. Empty = app default.</td></tr>
+            <tr><td><code>blackbox-build.code-enhance</code></td><td><code>"0"</code> off. Default on. Takes effect only when the Embed model is active.</td></tr>
+            <tr><td><code>blackbox-build.code-provider</code></td><td><code>official</code> or a custom provider id.</td></tr>
+            <tr><td><code>blackbox-build.queue:{folder}</code></td><td>Prompt queue for that folder.</td></tr>
+            <tr><td><code>blackbox-build.import-folder</code></td><td>The folder (or file) last imported in the Training sets tab.</td></tr>
+            <tr><td><code>blackbox-build.code-embed</code></td><td>Embed model. See the semantic chapter.</td></tr>
+            <tr><td><code>blackbox-build.swipl-path</code></td><td>SWI-Prolog binary path override (empty: the default install folder, then <code>PATH</code>).</td></tr>
+          </tbody>
+        </table>
+
+        <h3>MCP split</h3>
+        <p>Decided in <code>src-tauri/src/acp_client.rs</code> <code>open_session_at</code>.</p>
+        <table>
+          <thead><tr><th>Session</th><th>MCP servers</th></tr></thead>
+          <tbody>
+            <tr><td>Coding Agent</td><td>Enabled rows of <code>{app data}/coding-mcp.json</code>, plus <code>blackbox-neuro</code> with the coding profile (jobs, tasks, code intelligence, installers).</td></tr>
+            <tr><td>Main chat</td><td>The user's extension servers, plus <code>blackbox-neuro</code>.</td></tr>
+            <tr><td>SSH remote, official-aux side channel</td><td>Empty. No neuro tools.</td></tr>
+          </tbody>
+        </table>
+        <p>Every Coding MCP server needs a name and a command. The name <code>neuro</code> is reserved. Names are unique, case-insensitive. Disabled rows are stored and not injected. These servers are never offered to the main chat, and the main chat's servers are never offered to Blackbox Code. <code>BLACKBOX_NEURO_MCP=0</code> drops <code>blackbox-neuro</code> everywhere.</p>
+        <p>Once per Coding Agent session the prompt starts with <code>=== CODING AGENT TOOLS ===</code>: use the built-in file and shell tools, the <code>neuro_*</code> tools, and the Coding MCP servers this session listed. Do not call <code>atom__*</code> or other editor-bridge tools. To look at an HTML page, call <code>neuro_snapshot</code>. That is the same render as this live preview.</p>
+
+        <h3 id="tools">Agent tools: jobs, tasks, code intelligence, installers</h3>
+        <p>A Coding Agent session's <code>blackbox-neuro</code> runs with <code>BLACKBOX_NEURO_PROFILE=coding</code> and adds six tools, after VS Code's agent tooling. Each call runs on its own thread; file-writing tools run one at a time; a cancelled call stops waiting and the job keeps running; on Windows the server sits in a kill-on-close job object, so nothing it started outlives the session. Every call still passes the CLI's permission rules.</p>
+        <table>
+          <thead><tr><th>Tool</th><th>Does</th></tr></thead>
+          <tbody>
+            <tr><td><code>neuro_task</code></td><td>The workspace's own build / test / lint / run tasks (tasks.json, package.json, Cargo and Tauri, Go, Python, .NET, Makefile, Deno) with problem matchers (<code>$tsc</code>, <code>$rustc</code>, eslint, <code>$msCompile</code>, <code>$gcc</code>, <code>$go</code>, Python, Node).</td></tr>
+            <tr><td><code>neuro_job</code></td><td>Shell commands as jobs: sync, or background for dev servers and long builds; output deltas, prompt answers (never secrets), stop, list. Output is cleaned and compressed; full logs stay in <code>{app data}/jobs/</code>.</td></tr>
+            <tr><td><code>neuro_usages</code> / <code>neuro_rename</code></td><td>Every usage of a symbol, and an atomic workspace rename. TS/JS through tsserver; other languages through a lexer that only touches code, never strings or comments.</td></tr>
+            <tr><td><code>neuro_search</code></td><td>Words + call graph + Embed model vectors of every symbol, fused by reciprocal rank.</td></tr>
+            <tr><td><code>neuro_package</code></td><td>Tauri 2 desktop wrapper for the web app and its installers (NSIS + MSI on Windows): check, plan, scaffold, icons, build, status.</td></tr>
+          </tbody>
+        </table>
+        <p>Problems from task and job runs land in <code>jobs/problems.json</code>: the workspace Problems list shows them, failed runs join the next VERIFY note under <code>=== BUILD / TEST ===</code> until a clean run of the same task, and their first errors become <code>failure</code> memories. Details: <a href="../docs/llm-wiki/coding-agent-tools.md">coding-agent-tools.md</a>.</p>
+
+        <h3 id="send">One user send</h3>
+        <p><code>sendNeuroChat</code> → <code>sendPrompt</code> with <code>auto: false</code>.</p>
+        <ol>
+          <li>The run starts. The draft is the task.</li>
+          <li>An empty folder is <code>greenfield</code>. The protocol tells the model to create files now.</li>
+          <li>Skills on the draft become skill segments. Attached files become <code>@path</code> attachments. The bubble shows the short form.</li>
+          <li>If the draft mentions outline, problems, diagnostics, lint, or errors, the editor's Problems list for open files is appended (up to 40 lines).</li>
+          <li>Enhancement and debate, when the semantic gate passes.</li>
+          <li><code>packAgentPrompt</code> with workspace, greenfield, and the autopilot status line.</li>
+          <li><code>sessionSend(packed, shown, sessionId, files)</code>. <code>shown</code> is the journal text. <code>packed</code> is what the model reads.</li>
+        </ol>
+        <p>Autopilot continuation sends skip enhancement, debate, skill chips, and the draft's file chips. A prompt that already contains <code>=== NEUROSYMBOLIC</code> or <code>=== CONTEXT PACK</code> is not packed again.</p>
+        <p>Workspace facts, only from this chat: the active file path, other open tabs (up to 8), the current selection (up to 80 lines), and unsaved editor buffers. The model is told those buffers are newer than disk and to ask before editing them. "this file" and "the selection" refer to that block. Tooling for the active file's extension is sent once per type per session.</p>
+
+        <h3 id="autopilot">Autopilot</h3>
+        <p>Every send is a run. The model ends every reply with one status line, alone on the last line:</p>
+        <pre><code>DONE
+NEXT: &lt;next concrete step&gt;</code></pre>
+        <p><code>parseStatus</code> also accepts <code>NEURO-DONE</code>, <code>NEURO-NEXT:</code>, <code>complete</code>, <code>Next step:</code>, and a leading <code>Status:</code> label. <code>DONE</code> only counts in the last three non-empty lines. <code>impliesDone</code> catches a final sentence that says the task is finished when the status line is missing and nothing was edited.</p>
+        <p>After the turn, the panel waits for <code>bb:neuro-turn</code> or 4 seconds, then <code>nextAutopilotStep</code>:</p>
+        <table>
+          <thead><tr><th>Outcome</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td>Status says done</td><td>Stop. Record a solution. If verify is still red, the notice names the files. A queue item is marked done.</td></tr>
+            <tr><td>Same failing-file set after two fix attempts</td><td>Pause. Ask the person to look.</td></tr>
+            <tr><td>Two turns with no edits, no NEXT, and no failing files</td><td>Pause. "Two turns without progress."</td></tr>
+            <tr><td>Otherwise (not done)</td><td>Send the next step, and fix what verify reported first. A run continues for as many turns as the task takes.</td></tr>
+            <tr><td>User Stop</td><td>Pause. Do not record a failure. Do not start the next queue item.</td></tr>
+          </tbody>
+        </table>
+        <p>While a turn is still running: a long thought with no tool call (16000 characters since the last tool call) is steered to write the first files. At 60 tool calls the model is asked to wrap up; at 100 the turn stops and continues in the same session. Transient CLI trouble retries at 5s, 15s, 40s. Auth, quota, billing, unknown model, and permission errors do not retry.</p>
+        <p>A session lasts as long as its tasks need: the CLI manages its own context window and compacts it when it has to. The panel header shows the folder, whether a turn is running, and ✓ when a task is done; the run's steps are listed above the chat. The view keeps the newest ~250 items (cap 400). The CLI session keeps the full transcript.</p>
+
+        <h3 id="import">Importing documentation</h3>
+        <p>The Training sets tab imports documentation and examples straight into training sets (<code>neuro_pack_import_docs</code>, <code>neuro_packs::import_docs</code>; no AI call). Each subfolder of the chosen folder becomes a set named after it; files next to the subfolders form one named after the folder; a folder without subfolders is one set. A single document, or a training set's <code>.json</code>, comes in the same way. The walk goes 8 levels deep and skips dot-folders, build folders, lockfiles, minified files, media, archives, binaries, fonts, office files, PDFs and files over 2 MB.</p>
+        <ol>
+          <li>Markdown, text and HTML (converted: scripts and styles dropped, headings, lists and code kept) become one passage per paragraph, at most 900 characters, prefixed with their heading; a passage is a rule only when it opens with never, always, must, do not or avoid.</li>
+          <li>Code blocks become example passages labelled with their heading; example and source files become up to 8 example pieces each, labelled with the file. Duplicates are dropped; ids come from the text, so importing again keeps what did not change. At most 2,500 passages per set.</li>
+          <li>The set is saved and taught in one pass; its folder is profiled so recall weighs it by how much its examples resemble the open project, and the passages' vectors fill in the background, after which recall finds them by meaning.</li>
+        </ol>
+        <p>Memory holds up to 20,000 entries (rules are never evicted).</p>
+
+        <h3>Queue, permissions, recording</h3>
+        <p>The prompt queue is per folder. Each item runs as its own run, in order, in the same session, through the same send path with <code>queue: true</code>. <strong>+ Queue</strong> shows once the draft has text, and while a turn runs Enter queues the draft; the skills and files attached to the draft go with each prompt made from it (shown on the queue item, sent when it runs, kept across restarts). The queue starts when the current task is done. Stop puts the running item back to pending. A non-user autopilot stop marks the item failed and the queue continues. A clean DONE marks it done and starts the next.</p>
+        <p>Tool permission prompts use the session's policy. Choices come from the host payload (<code>allow_once</code>, <code>allow_session</code>, <code>deny</code>). The panel does not invent a broader allow. Provider <code>official</code> uses the signed-in Grok Build account. Any other id is a custom provider from Settings &gt; Account. Switching provider rewrites composer prefs on the live session.</p>
+        <p>The person can save the last outcome as a solution or a failure. That calls <code>neuro_memory_add</code> with the project set to the folder. Autopilot writes the same two kinds when a run finishes or pauses. Reply markers are mined from the turn transcript by <code>neuroFinishTurn</code>, for this session and for the main composer. Lines inside fences are not memories.</p>
+        <div class="callout">
+          <strong>Do not.</strong> Offer atom-mcp, or any main-chat MCP server, to a Coding Agent session. Offer <code>coding-mcp.json</code> servers to the main composer. Name a Coding MCP server <code>neuro</code>. Treat an archived Blackbox Code row as deleted. Continue an autopilot run that paused for repeated verify failures by silently clearing the failures. The next user message is the resume.
+        </div>
+        <p>Source: <code>neuroChat.ts</code>, <code>coding_mcp.rs</code>, <code>acp_client.rs</code>, <code>neuro_mcp.rs</code>, <code>neuro_jobs.rs</code>, <code>neuro_tasks.rs</code>, <code>neuro_problems.rs</code>, <code>neuro_intel.rs</code>, <code>neuro_package.rs</code>, <code>neuro_packs.rs</code>, <code>trainingSetImport.ts</code>, <code>contextPackSend.ts</code>, <code>neuroProtocol.ts</code>, <code>NeuroWorkspace.tsx</code>.</p>
+      </section>
+
+      <footer>
+        <p>Reading copy for the live preview. The same facts, for agents editing the product, are in <a href="../docs/llm-wiki/neurosymbolic-pipeline.md">docs/llm-wiki</a>. Open this folder's <code>index.html</code> to read it here.</p>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
