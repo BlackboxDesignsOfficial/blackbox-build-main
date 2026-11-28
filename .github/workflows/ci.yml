@@ -134,8 +134,10 @@ jobs:
           cargo clean -p blackbox-build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          # Since Cargo 1.100 the build directory has no target\debug\deps to
+          # search, so cargo's JSON output says where the test harnesses are.
           Write-Host "=== cargo test --no-run ==="
-          cargo test --no-run
+          $built = cargo test --no-run --message-format=json-render-diagnostics
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # Locate mt.exe (Windows SDK or MSVC host tools). Prefer Windows Kits —
@@ -173,13 +175,13 @@ jobs:
           $manifest = Join-Path (Get-Location) "windows-test-manifest.xml"
           if (-not (Test-Path -LiteralPath $manifest)) { throw "missing $manifest" }
 
-          $exes = @(Get-ChildItem -Path "target\debug\deps" -Filter "blackbox_build_lib-*.exe" -ErrorAction SilentlyContinue)
-          if (-not $exes.Count) {
-            # Fallback: any freshly built test harness under deps
-            $exes = @(Get-ChildItem -Path "target\debug\deps" -Filter "*-*.exe" -ErrorAction SilentlyContinue |
-              Where-Object { $_.Name -notmatch 'build_script|deps_dir' })
-          }
-          if (-not $exes.Count) { throw "no test harness exe found under target\debug\deps" }
+          $tests = @($built | Where-Object { $_ -match '"executable":"' } | ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable })
+          # The lib's unit-test harness; any other test harness only if it is missing.
+          $lib = @($tests | Where-Object { $_.target.name -eq 'blackbox_build_lib' })
+          $pick = if ($lib.Count) { $lib } else { $tests }
+          $exes = @($pick | ForEach-Object { Get-Item -LiteralPath $_.executable })
+          if (-not $exes.Count) { throw "cargo test --no-run reported no test executable" }
 
           foreach ($exe in $exes) {
             Write-Host "Embedding Common Controls v6 manifest into $($exe.Name)"
